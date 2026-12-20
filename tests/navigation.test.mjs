@@ -48,7 +48,11 @@ test("autocomplete consulta Photon e preserva número informado pelo serviço", 
       return Response.json({
         features: [
           {
-            properties: { street: "Rua Teste", housenumber: "54" },
+            properties: {
+              countrycode: "BR",
+              street: "Rua Teste",
+              housenumber: "54",
+            },
             geometry: { coordinates: [-46, -23] },
           },
         ],

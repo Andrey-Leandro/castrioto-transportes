@@ -12,7 +12,8 @@ import {
   CarFront,
 } from "lucide-react";
 import MapView from "./Map";
-import { api, cash, gps, pay, when } from "./common";
+import { localInput, suggestTime, toInstant } from "./schedule.mjs";
+import { api, cash, gps, pay, when, serverTime } from "./common";
 import { services } from "../netlify/lib/rules.mjs";
 function Address({ k, x, change, locate, choose }) {
   const first = k === "a",
@@ -55,7 +56,7 @@ function Address({ k, x, change, locate, choose }) {
         msg(
           v.length
             ? ""
-            : "Nenhum resultado. Acrescente o bairro ou a cidade, ou marque no mapa.",
+            : "Nenhum resultado no Brasil. Inclua a cidade e o estado ou marque no mapa.",
         );
       } catch (e: any) {
         if (live) {
@@ -165,7 +166,13 @@ function Address({ k, x, change, locate, choose }) {
                 <MapPin />
                 <span>
                   {m.label}
-                  {m.street && <small>Rua sem número · ponto aproximado</small>}
+                  {m.street && (
+                    <small>
+                      {m.enteredNumber
+                        ? "Número informado por você · ponto aproximado"
+                        : "Rua sem número · ponto aproximado"}
+                    </small>
+                  )}
                 </span>
               </button>
             ))}
@@ -184,11 +191,11 @@ function Address({ k, x, change, locate, choose }) {
       )}
       {x[k] && x[k + "Approx"] && (
         <small>
-          Confira o ponto no mapa e informe o número na próxima etapa.
+          Ponto aproximado. Confira o local e ajuste no mapa se necessário.
         </small>
       )}
       <button type="button" className="textBtn" onClick={choose}>
-        Marcar {label.toLowerCase()} no mapa
+        {x[k + "Approx"] ? "Ajustar" : "Marcar"} {label.toLowerCase()} no mapa
       </button>
     </div>
   );
@@ -211,7 +218,7 @@ export default function Order({
     name: "",
     phone: "",
     pay: "",
-    date: "",
+    date: suggestTime(serverTime()),
     note: "",
     ...addr,
   });
@@ -239,6 +246,7 @@ export default function Order({
   );
   const revision = useRef({ a: 0, b: 0 });
   function change(v) {
+    if ("now" in v || "date" in v || "service" in v) touched.current = true;
     for (const k of ["a", "b"]) if (k in v) revision.current[k]++;
     set((old) => ({ ...old, ...v }));
     msg("");
@@ -247,7 +255,9 @@ export default function Order({
     if (!online && x.now) {
       change({ now: false });
       step(0);
-      msg("Mateus está indisponível. Escolha uma data.");
+      msg(
+        "Não foi possível confirmar uma corrida agora. Confira o horário para agendar.",
+      );
     }
   }, [online]);
   useEffect(() => {
@@ -311,16 +321,21 @@ export default function Order({
   }
   function mark(p) {
     if (pick) {
-      pin(
-        pick,
-        p,
-        "Ponto no mapa · " + p[1].toFixed(5) + ", " + p[0].toFixed(5),
-      );
+      if (x[pick + "Approx"]) {
+        change({ [pick]: p, [pick + "Approx"]: false });
+      } else
+        pin(
+          pick,
+          p,
+          "Ponto no mapa · " + p[1].toFixed(5) + ", " + p[0].toFixed(5),
+        );
       choose("");
     }
   }
-  const date = x.date ? new Date(x.date + ":00-03:00") : null;
-  const method = x.pay || info.settings.payment_methods[0];
+  const date = toInstant(x.date);
+  const method = info.settings.payment_methods.includes(x.pay)
+    ? x.pay
+    : info.settings.payment_methods[0];
   const periods = info.settings.daily_rates;
   function next(n) {
     step(n);
@@ -330,15 +345,19 @@ export default function Order({
   async function submit(e) {
     e.preventDefault();
     if (busy) return;
-    if (!connected) return msg("Sem conexão com o sistema. Tente o WhatsApp.");
+    touched.current = true;
     if ([x.from, x.to].some((v) => v.trim().length < 4))
       return msg("Informe o embarque e o destino.");
     if (x.now && (!x.a || !x.b))
       return msg(
         "Para ir agora, escolha as sugestões ou marque os dois pontos no mapa.",
       );
-    if (!x.now && (!date || !(date.getTime() > Date.now())))
-      return msg("Escolha uma data e hora futuras.");
+    if (!x.now && (!date || !(date.getTime() > serverTime()))) {
+      step(0);
+      return msg(
+        "Escolha um horário futuro de Brasília. Use o botão abaixo da data para uma sugestão.",
+      );
+    }
     if (x.now && !q) {
       return msg(
         loading
@@ -347,12 +366,16 @@ export default function Order({
       );
     }
     if (!mode) return next(1);
+    if (x.pay && method !== x.pay) {
+      change({ pay: method });
+      return msg("As opções de pagamento mudaram. Confira antes de enviar.");
+    }
     let phone = x.phone.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
     if (x.name.trim().length < 2 || !/^\d{10,11}$/.test(phone))
       return msg("Confira nome e WhatsApp com DDD.");
     wait(true);
     try {
-      await api({
+      const saved = await api({
         ...x,
         phone,
         pay: method,
@@ -360,12 +383,19 @@ export default function Order({
         token,
         date: x.now ? null : date?.toISOString(),
       });
+      if (!saved?.id)
+        throw Error("O servidor não confirmou o pedido. Tente novamente.");
       try {
         localStorage.lastTicket = token;
       } catch {}
       location.hash = "acompanhar/" + token;
     } catch (e: any) {
-      msg(e.message + " Seus dados foram mantidos.");
+      msg(
+        (e.name === "Error"
+          ? e.message
+          : "Não foi possível confirmar o envio. Tente novamente nesta tela.") +
+          " Seus dados foram mantidos.",
+      );
     } finally {
       wait(false);
     }
@@ -384,14 +414,16 @@ export default function Order({
           Rotas © openrouteservice.org by HeiGIT · © OpenStreetMap contributors
         </small>
       </div>
-      <form className="panel" onSubmit={submit}>
+      <form className="panel" noValidate onSubmit={submit}>
         <fieldset disabled={busy}>
           <div className="live">
             <i className={online ? "on" : ""} />
             {online
               ? "Aceitando pedidos agora"
               : connected
-                ? "Agendamentos disponíveis"
+                ? info.unknown
+                  ? "GPS não confirmado · Agendamentos disponíveis"
+                  : "Agendamentos disponíveis"
                 : connectionError || "Conectando ao serviço de corridas…"}
           </div>
           {!connected && connectionError && (
@@ -436,10 +468,18 @@ export default function Order({
                     Data e hora de Brasília
                     <input
                       type="datetime-local"
+                      min={localInput(serverTime() + 60000)}
                       value={x.date}
                       onChange={(e) => change({ date: e.target.value })}
                     />
                   </label>
+                  <button
+                    type="button"
+                    className="textBtn"
+                    onClick={() => change({ date: suggestTime(serverTime()) })}
+                  >
+                    Sugerir horário em 30 min
+                  </button>
                   <label>
                     Tipo de viagem
                     <select
@@ -515,6 +555,9 @@ export default function Order({
                   onChange={(e) => change({ note: e.target.value })}
                 />
               </label>
+              {!x.now && (
+                <small>O horário fica pendente até Mateus aceitar.</small>
+              )}
               <small>
                 Mateus recebe seus dados para organizar a corrida. A busca e o
                 cálculo usam a localização e os endereços no HeiGIT. O preço
@@ -571,7 +614,13 @@ export default function Order({
             </button>
           )}
           <button className="primary" type="submit">
-            {busy ? "Aguarde…" : mode ? "Enviar pedido" : "Continuar"}
+            {busy
+              ? "Aguarde…"
+              : mode
+                ? x.now
+                  ? "Enviar pedido"
+                  : "Solicitar agendamento"
+                : "Continuar"}
             <ArrowRight />
           </button>
           <div className="spread row">

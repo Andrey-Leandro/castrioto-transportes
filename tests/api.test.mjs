@@ -126,7 +126,7 @@ test("Rua Catarina e Shopping Tamboré consultam endereços sem pedir rota", asy
     searches++;
     const name = u.searchParams.get("q");
     const feature = (properties, coordinates) => ({
-      properties,
+      properties: { countrycode: "BR", ...properties },
       geometry: { coordinates },
     });
     const street = {
@@ -180,7 +180,7 @@ test("falhas de busca não indicam falha de rota", async (t) => {
       : base(url, opts),
   );
   for (status of [403, 429, 500]) {
-    const { error } = await call({ op: "search", query: "Rua Catarina" });
+    const { error } = await call({ op: "search", query: "Rua Horizonte" });
     assert.match(error, /endereços|Busca/);
     assert.doesNotMatch(error, /rota/i);
   }
@@ -195,7 +195,7 @@ test("localização por GPS usa latitude e longitude na ordem correta", async (t
     return js({
       features: [
         {
-          properties: { street: "Rua A", city: "Barueri" },
+          properties: { countrycode: "BR", street: "Rua A", city: "Barueri" },
           geometry: { coordinates: [-46.85, -23.5] },
         },
       ],
@@ -206,6 +206,94 @@ test("localização por GPS usa latitude e longitude na ordem correta", async (t
     "Rua A, Barueri",
   );
 });
-test("a interface recebe a identificação da API 2.1", async () => {
-  assert.equal((await call({ op: "info" })).apiVersion, "2.1.0");
+test("a interface recebe a identificação da API 2.2", async () => {
+  assert.equal((await call({ op: "info" })).apiVersion, "2.2.0");
+});
+
+test("falha no GPS não bloqueia info, orçamento nem agendamento", async (t) => {
+  const base = globalThis.fetch;
+  driver = "available";
+  distance = 1500;
+  let rpc = 0;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("get_driver_availability")) {
+      rpc++;
+      return Response.json({ code: "42501" }, { status: 400 });
+    }
+    if (u.pathname.endsWith("driver_locations"))
+      return Response.json({ code: "42501" }, { status: 403 });
+    return base(url, opts);
+  });
+  const info = await call({ op: "info" });
+  assert.equal(info.online, false);
+  assert.equal(info.unknown, true);
+  assert.deepEqual(info.settings.payment_methods, ["pix"]);
+  const q = await call({ op: "quote", now: false });
+  assert.equal(q.route.km, 1.5);
+  const savedRide = await call({ now: false, date: "2099-01-01T15:00:00Z" });
+  assert.equal(savedRide.status, "pending");
+  assert.equal(saved.ride_type, "scheduled");
+  assert.ok((await call({ now: true })).error);
+  assert.equal(rpc, 0);
+});
+test("disponibilidade exige GPS recente e preciso e não expõe a posição", async (t) => {
+  const base = globalThis.fetch;
+  driver = "available";
+  let age = 90001,
+    accuracy = 10;
+  t.mock.method(globalThis, "fetch", async (url, opts) =>
+    new URL(url).pathname.endsWith("driver_locations")
+      ? js([
+          {
+            latitude: -23.5,
+            longitude: -46.8,
+            accuracy_m: accuracy,
+            updated_at: new Date(Date.now() - age).toISOString(),
+          },
+        ])
+      : base(url, opts),
+  );
+  assert.equal((await call({ op: "available" })).online, false);
+  age = 100;
+  accuracy = 101;
+  assert.equal((await call({ op: "available" })).online, false);
+  accuracy = 25;
+  const state = await call({ op: "available" });
+  assert.equal(state.online, true);
+  assert.deepEqual(Object.keys(state).sort(), ["online", "server", "unknown"]);
+  driver = "offline";
+  assert.equal((await call({ op: "available" })).online, false);
+});
+test("Mateus ocupado pode aceitar somente uma próxima corrida", async (t) => {
+  const base = globalThis.fetch;
+  let queue = false;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("drivers"))
+      return js({
+        id: "d",
+        status: "busy",
+        accept_next: true,
+        max_pickup_km: 10,
+      });
+    if (u.pathname.endsWith("rides"))
+      return js(
+        u.searchParams.has("queued")
+          ? queue
+            ? [{ id: "next" }]
+            : []
+          : [{ destination_lng: -46.81, destination_lat: -23.51 }],
+      );
+    return base(url, opts);
+  });
+  assert.equal((await call({ op: "available" })).online, true);
+  queue = true;
+  assert.equal((await call({ op: "available" })).online, false);
+});
+test("reserva vencida é recusada pelo servidor", async () => {
+  assert.match(
+    (await call({ now: false, date: "2020-01-01T15:00:00Z" })).error,
+    /futuro/,
+  );
 });

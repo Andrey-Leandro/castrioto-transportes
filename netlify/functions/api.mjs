@@ -1,4 +1,4 @@
-export const apiVersion = "2.1.0";
+export const apiVersion = "2.2.0";
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { check, price, validate, coords } from "../lib/rules.mjs";
@@ -8,6 +8,7 @@ const reply = (data, status = 200) =>
 async function data(q) {
   let { data, error } = await q;
   if (error) {
+    console.warn("Supabase", error.code || "sem código");
     if (error.code === "P0001") throw new Error(error.message);
     throw new Error("Verifique a configuração do banco e o SQL 009.");
   }
@@ -22,37 +23,80 @@ async function auth(db, req, d) {
   } = await db.auth.getUser(req.headers.get("Authorization")?.slice(7) || "");
   check(user && user.id === d.user_id, "Entre como motorista.");
 }
-async function pickup(db, d, a) {
+// Mesmo critério de can_offer (009). Nenhuma coordenada sai na resposta pública.
+async function pickupOrigin(db, d) {
+  if (
+    d.status !== "available" &&
+    !(d.status === "busy" && d.accept_next === true)
+  )
+    return null;
   const l = await data(
-    db.from("driver_locations").select("*").eq("driver_id", d.id).maybeSingle(),
+    db
+      .from("driver_locations")
+      .select("longitude,latitude,updated_at,accuracy_m")
+      .eq("driver_id", d.id)
+      .maybeSingle(),
   );
-  check(
-    (d.status === "available" || (d.status === "busy" && d.accept_next)) &&
-      l &&
-      Date.parse(l.updated_at) > Date.now() - 90000 &&
-      l.accuracy_m != null &&
-      l.accuracy_m <= 100,
-    "Motorista indisponível. Selecione agendamento.",
-  );
+  const age = Date.now() - Date.parse(l?.updated_at);
+  if (
+    !l ||
+    !(age >= -5000 && age < 90000) ||
+    l.accuracy_m == null ||
+    !(l.accuracy_m >= 0 && l.accuracy_m <= 100) ||
+    !coords([l.longitude, l.latitude])
+  )
+    return null;
   let start = [l.longitude, l.latitude];
   if (d.status === "busy") {
-    const active = await data(
-      db
-        .from("rides")
-        .select("destination_lng,destination_lat")
-        .eq("driver_id", d.id)
-        .eq("status", "in_progress")
-        .maybeSingle(),
-    );
-    check(active, "Fila indisponível.");
+    const [active, queued] = await Promise.all([
+      data(
+        db
+          .from("rides")
+          .select("destination_lng,destination_lat")
+          .eq("driver_id", d.id)
+          .eq("status", "in_progress")
+          .maybeSingle(),
+      ),
+      data(
+        db
+          .from("rides")
+          .select("id")
+          .eq("driver_id", d.id)
+          .eq("status", "accepted")
+          .eq("queued", true)
+          .maybeSingle(),
+      ),
+    ]);
+    if (
+      !active ||
+      queued ||
+      !coords([active.destination_lng, active.destination_lat])
+    )
+      return null;
     start = [active.destination_lng, active.destination_lat];
   }
+  return { start, checked: l.updated_at };
+}
+async function availability(db, d) {
+  if (!env.ORS_API_KEY?.trim()) return { online: false, unknown: true };
+  try {
+    const origin = await pickupOrigin(db, d);
+    return { online: !!origin, unknown: false };
+  } catch {
+    console.warn("Falha ao consultar GPS ou fila");
+    return { online: false, unknown: true };
+  }
+}
+async function pickup(db, d, a) {
+  const origin = await pickupOrigin(db, d);
+  check(origin, "Motorista indisponível. Selecione agendamento.");
+  const { start, checked } = origin;
   const r = await route([start, a]);
   check(
     r.km <= Number(d.max_pickup_km),
     "Fora do raio de busca. Você pode agendar.",
   );
-  return { pickup_minutes: r.min, gps_checked_at: l.updated_at };
+  return { pickup_minutes: r.min, gps_checked_at: checked };
 }
 export default async function handler(req, ctx) {
   try {
@@ -140,13 +184,6 @@ export default async function handler(req, ctx) {
       }
       check(x.op !== "track", "Link não encontrado.");
     }
-    if (x.op === "available")
-      return reply({
-        server: Date.now(),
-        online:
-          !!env.ORS_API_KEY &&
-          (await data(db.rpc("get_driver_availability"))).available,
-      });
     if (x.op === "reverse") {
       await limit(ip + "reverse", 15, 60);
       return reply(await reverse(x.point));
@@ -169,6 +206,8 @@ export default async function handler(req, ctx) {
         )
         .single(),
     );
+    if (x.op === "available")
+      return reply({ ...(await availability(db, d)), server: Date.now() });
     if (x.op === "subscribe") {
       check(
         key && valid(x.sub),
@@ -281,16 +320,17 @@ export default async function handler(req, ctx) {
         fares,
         driver: {
           display_name,
-          bio: bio?.replace("seguranca", "segurança"),
+          bio:
+            typeof bio === "string"
+              ? bio.replace("seguranca", "segurança")
+              : "",
           avatar_url,
           vehicle_model,
           vehicle_year,
           vehicle_color,
         },
         server: Date.now(),
-        online:
-          !!env.ORS_API_KEY &&
-          (await data(db.rpc("get_driver_availability"))).available,
+        ...(await availability(db, d)),
       });
     }
     check(["order", "quote"].includes(x.op));
@@ -299,7 +339,11 @@ export default async function handler(req, ctx) {
     if (x.op === "order") {
       Object.assign(x, infer(x, fares));
       validate(x);
-      check(settings.payment_methods.includes(x.pay));
+      check(
+        Array.isArray(settings.payment_methods) &&
+          settings.payment_methods.includes(x.pay),
+        "Pagamento indisponível. Confira a forma de pagamento.",
+      );
       await limit(ip + "orders", 6, 600);
       await limit("tel" + x.phone, 4, 600);
     }

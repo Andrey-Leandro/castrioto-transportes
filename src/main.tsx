@@ -72,57 +72,79 @@ function App() {
   }, []);
   effect(() => {
     let live = true;
-    async function refresh() {
+    let pending = false,
+      lastFull = 0;
+    async function refresh(force = false) {
+      if (pending || document.hidden) return;
+      pending = true;
+      const full = force || Date.now() - lastFull >= 60000;
       try {
-        let v = await api({ op: "info" });
-        if (v.apiVersion !== "2.1.0") throw Error("versao");
-        if (
-          !v.settings?.daily_rates ||
-          !v.settings?.pricing ||
-          !v.driver ||
-          !v.settings?.company ||
-          !v.settings?.payment_methods
-        )
-          throw Error();
-        if (live) {
-          update(v);
-          report("");
+        const v = await api({ op: full ? "info" : "available" });
+        if (!live) return;
+        if (full) {
+          if (v.apiVersion !== "2.2.0") throw Error("versao");
+          if (
+            !v.driver ||
+            !Array.isArray(v.fares) ||
+            !Array.isArray(v.settings?.payment_methods) ||
+            !v.settings.payment_methods.length
+          )
+            throw Error("config");
+          const defaults = defaultInfo.settings;
+          update({
+            ...v,
+            settings: {
+              ...defaults,
+              ...v.settings,
+              company: { ...defaults.company, ...v.settings.company },
+              pricing: { ...defaults.pricing, ...v.settings.pricing },
+              daily_rates: {
+                ...defaults.daily_rates,
+                ...v.settings.daily_rates,
+              },
+            },
+          });
+          lastFull = Date.now();
           connect(true);
-        }
+          report("");
+        } else
+          update((prev) => ({
+            ...prev,
+            online: v.online === true,
+            unknown: v.unknown,
+          }));
       } catch (e: any) {
-        if (live) {
+        if (!live) return;
+        update((prev) => ({ ...prev, online: false, unknown: true }));
+        if (full) {
+          lastFull = 0;
           connect(false);
           report(
             e.message === "versao"
-              ? "Servidor desatualizado. Avise o motorista."
-              : "Não foi possível consultar a disponibilidade.",
+              ? "Atualize a página para carregar a nova versão."
+              : e.message === "config"
+                ? "Confira as formas de pagamento com o motorista."
+                : "Não foi possível atualizar os dados. Você pode preencher o agendamento.",
           );
         }
+      } finally {
+        pending = false;
       }
     }
-    refresh();
-    let t = setInterval(() => {
-      if (!document.hidden) refresh();
-    }, 60000);
-    const v = setInterval(() => {
-      if (
-        document.hidden ||
-        page === "#motorista" ||
-        page.startsWith("#acompanhar")
-      )
-        return;
-      api({ op: "available" })
-        .then((z) => {
-          if (live) update((prev) => ({ ...prev, online: z.online }));
-        })
-        .catch(() => {
-          if (live) update((prev) => ({ ...prev, online: false }));
-        });
+    refresh(true);
+    const visible = () => {
+      if (!document.hidden) refresh(true);
+    };
+    const t = setInterval(() => {
+      if (page !== "#motorista" && !page.startsWith("#acompanhar")) refresh();
     }, 20000);
+    document.addEventListener("visibilitychange", visible);
+    window.addEventListener("online", visible);
     return () => {
       live = false;
       clearInterval(t);
-      clearInterval(v);
+      document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("online", visible);
     };
   }, [page, attempt]);
   const c = info.settings.company,

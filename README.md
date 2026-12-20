@@ -1,12 +1,19 @@
-# Castrioto Transportes 2.1
+# Castrioto Transportes 2.2
 
-## Atualização com o SQL 009 já aplicado
+## Atualização direta da 2.1 ou 2.1.1 com SQL 009 já aplicado
 
-1. Extraia o ZIP fora do repositório. Copie todo o conteúdo para a raiz do projeto, inclusive a pasta netlify. Mescle as pastas e substitua os arquivos de mesmo nome. Preserve .git e as configurações privadas. Não rode SQL novamente e mantenha as sete variáveis atuais. Não gere outro par VAPID.
-2. No GitHub Desktop, confira em Changes se aparecem netlify/functions/api.mjs, netlify/functions/agenda.mjs, netlify/lib/maps.mjs e netlify/lib/notify.mjs ao atualizar a partir do repositório com funções da 1.0. Se estiverem ausentes, confira a cópia da pasta netlify. Confira também tests/check-release.mjs. Não envie .env ou chaves.
-3. Na raiz, rode npm ci, npm test e npm run build. Com os testes e a compilação aprovados, faça um commit e Push origin. Aguarde o deploy automático do Netlify. Não envie só dist. Verifique as funções api e agenda. A rotina agenda roda a cada minuto e pode consumir créditos.
-4. Feche e reabra o site. Confira a disponibilidade e digite Rua Catarina no destino. Se necessário acrescente Jandira. Toque numa opção e verifique o marcador B. Teste também Shopping Tamboré. A rota requer dois pontos. Edite o destino e confira que a rota anterior desaparece. Quando aparecer apenas uma rua, confira o ponto no mapa e indique o número no complemento. A cobertura depende da base do provedor.
-5. Se a busca falhar, consulte os logs da função api. HeiGIT com 401 ou 403 indica problema de autorização, 429 indica limite, 0 indica falha de comunicação. Confira ORS_API_KEY disponível para Functions e acesso a Photon e direções. Não divulgue chaves. Os testes locais usam respostas simuladas e não validam credenciais.
+1. Extraia fora do repositório. Copie o conteúdo inteiro, incluindo netlify, tests e src, para a raiz do projeto existente. Não substitua .git nem apague suas configurações privadas. Não rode SQL novamente e mantenha as sete variáveis do Netlify. Não gere novas chaves.
+2. Em Changes confira netlify/functions/api.mjs, netlify/lib/maps.mjs, src/Order.tsx, src/main.tsx, src/schedule.mjs e tests/check-release.mjs. Não inclua segredos, node_modules ou dist. Para verificar localmente, execute npm ci, npm test e npm run build.
+3. Faça um único commit no GitHub Desktop e Push origin. Aguarde Published no Netlify e feche e reabra o site. As funções api e agenda devem estar disponíveis. A agenda continua rodando a cada minuto e pode consumir créditos.
+
+## Conferência no celular
+- Com Mateus indisponível, confirme que aparece apenas Agendar. Digite Rua Catarina 54, Jandira-SP ou 06606-230. Se o ponto for aproximado, use Ajustar no mapa. A referência do CEP não comprova a localização de uma casa. A busca restringe sugestões ao Brasil, com preferência regional. Não há bloqueio de outros destinos brasileiros.
+- Escolha o segundo endereço. Confira a hora de Brasília sugerida (30 minutos à frente, arredondados para cima em intervalos de 5 minutos). A sugestão é editável. Ela não representa um horário reservado.
+- Toque em Continuar. Confira o resumo, nome, telefone e forma de pagamento. Para um teste real, combine com Mateus antes de tocar em Solicitar agendamento. Esse botão cria uma solicitação real e pode emitir notificação. Verifique o status pendente nos dois aparelhos. O aceite é do motorista.
+- Com o painel do motorista aberto e GPS preciso, ative a disponibilidade. Em até 20 segundos confira Agora. Para pedidos imediatos, o servidor revalida posição, fila e raio antes de salvar. O banco mantém a verificação do SQL 009.
+
+## Diagnóstico da versão
+A interface pode avançar ao formulário de contato mesmo se a consulta inicial falhar. Os pedidos continuam dependendo de gravação no servidor. A função lê o status do motorista, a posição recente e a fila sem chamar get_driver_availability. Se a localização falhar, o agendamento continua disponível. Para erro de envio, preserve a página e tente de novo com o mesmo pedido. Se persistir, anote o horário e confira os logs da função api. Procure Supabase seguido do código de erro ou HeiGIT seguido do status HTTP. Não compartilhe chaves ou dados dos clientes. Os testes automatizados usam serviços simulados.
 
 As instruções abaixo são históricas para quem ainda está na 1.0.
 

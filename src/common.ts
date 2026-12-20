@@ -62,6 +62,8 @@ export async function api(x, token = "", signal?: AbortSignal) {
   const v = await res.json();
   if (v.server) offset = v.server - Date.now();
   if (v.error) throw Error(v.error);
+  if (!res.ok)
+    throw Error("O servidor não confirmou a solicitação. Tente novamente.");
   return v;
 }
 export async function query(q) {
