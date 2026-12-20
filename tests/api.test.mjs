@@ -43,7 +43,15 @@ globalThis.fetch = async (url, init) => {
       ],
     });
   if (path === "fixed_fares")
-    return js([{ id: "f", active: true, origin: "Alphaville", price: 90 }]);
+    return js([
+      {
+        destination: "Lapa",
+        id: "f",
+        active: true,
+        origin: "Alphaville",
+        price: 90,
+      },
+    ]);
   if (path === "settings")
     return js([
       { key: "payment_methods", value: ["pix"] },

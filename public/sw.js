@@ -10,3 +10,18 @@ self.addEventListener("fetch", (e) => {
       ),
     );
 });
+self.addEventListener("push", (e) => {
+  const { text, url } = e.data.json();
+  e.waitUntil(
+    self.registration.showNotification("Castrioto Transportes", {
+      body: text,
+      icon: "/192.png",
+      vibrate: [300, 150, 300],
+      data: url,
+    }),
+  );
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.openWindow("/" + e.notification.data));
+});

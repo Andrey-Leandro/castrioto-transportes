@@ -22,7 +22,7 @@ export const when = (n) =>
 export const dateSP = (n) =>
   new Date(n).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 export const names = {
-  pending: "Aguardando Matheus",
+  pending: "Aguardando Mateus",
   accepted: "Confirmada",
   rejected: "Recusada",
   cancelled: "Cancelada",
@@ -37,11 +37,13 @@ export const pay = {
   debit: "Débito",
   cash: "Dinheiro",
 };
+let offset = 0;
+export const serverTime = () => Date.now() + offset;
 export const expired = (r) =>
   r.status === "pending" &&
   (r.ride_type === "immediate"
-    ? Date.parse(r.created_at) + 300000
-    : Date.parse(r.scheduled_at)) < Date.now();
+    ? Date.parse(r.offer_until) || Date.parse(r.created_at) + 60000
+    : Date.parse(r.scheduled_at)) < serverTime();
 export const status = (r) => (expired(r) ? "Expirada" : names[r.status]);
 export async function api(x, token = "") {
   const res = await fetch("/.netlify/functions/api", {
@@ -56,6 +58,7 @@ export async function api(x, token = "") {
   if (!res.headers.get("content-type")?.includes("application/json"))
     throw Error("Servidor indisponível. Tente pelo WhatsApp.");
   const v = await res.json();
+  if (v.server) offset = v.server - Date.now();
   if (v.error) throw Error(v.error);
   return v;
 }
@@ -68,7 +71,7 @@ export const defaultInfo = {
   online: false,
   fares: [],
   driver: {
-    display_name: "Matheus Castrioto",
+    display_name: "Mateus Castrioto",
     vehicle_model: "Fiat Mobi",
     vehicle_year: "2025/2026",
     vehicle_color: "Cinza Stone",

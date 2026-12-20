@@ -1,24 +1,38 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { useEffect, useRef } from "react";
-export default function MapView({ x, path, mark }) {
+import { useEffect, useRef, useState } from "react";
+export default function MapView({
+  x,
+  path,
+  mark,
+  follow = false,
+  driver = null as any,
+}) {
   const el = useRef<HTMLDivElement>(null),
     fn = useRef(mark),
     ref = useRef<any>(null);
   fn.current = mark;
+  const [fail, error] = useState(false);
   useEffect(() => {
-    const m = L.map(el.current!, { scrollWheelZoom: false }).setView(
-      [-23.5, -46.85],
-      12,
-    );
+    const m = L.map(el.current!, {
+      scrollWheelZoom: false,
+      zoomControl: false,
+    }).setView([-23.505, -46.852], 13);
+    L.control.zoom({ position: "topright" }).addTo(m);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution:
         '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(m);
-    m.on("click", (e) => fn.current([e.latlng.lng, e.latlng.lat]));
+    })
+      .on("tileerror", () => error(true))
+      .on("tileload", () => error(false))
+      .addTo(m);
+    m.on("click", (e) => fn.current?.([e.latlng.lng, e.latlng.lat]));
     ref.current = [m, L.layerGroup().addTo(m)];
+    const obs = new ResizeObserver(() => m.invalidateSize());
+    obs.observe(el.current!);
     return () => {
+      obs.disconnect();
       m.remove();
     };
   }, []);
@@ -26,28 +40,35 @@ export default function MapView({ x, path, mark }) {
     let [m, l] = ref.current;
     l.clearLayers();
     const swap = ([a, b]): L.LatLngTuple => [b, a];
-    const pts = [x.a, x.b].filter(Boolean).map(swap);
-    if (path) L.polyline(path.map(swap), { color: "#006696" }).addTo(l);
-    [x.a, x.b].forEach((p, i) => {
+    const pts = [x.a, x.b, driver].filter(Boolean).map(swap);
+    if (path?.length) {
+      L.polyline(path.map(swap), { color: "#09405c", weight: 9 }).addTo(l);
+      L.polyline(path.map(swap), { color: "#00cee4", weight: 5 }).addTo(l);
+    }
+    [x.a, x.b, driver].forEach((p, i) => {
       if (p)
-        L.circleMarker(swap(p), {
-          radius: 10,
-          fillOpacity: 1,
-          color: i ? "#002331" : "#008594",
-        })
-          .bindTooltip(i ? "B" : "A", { permanent: true })
-          .addTo(l);
+        L.marker(swap(p), {
+          icon: L.divIcon({
+            className: "pin pin" + i,
+            iconSize: [30, 30],
+            html: ["A", "B", "➤"][i],
+          }),
+        }).addTo(l);
     });
-    if (pts.length)
-      m.fitBounds(path ? path.map(swap) : pts, {
-        padding: [30, 30],
+    if (follow && driver) m.setView(swap(driver), 17, { animate: false });
+    else if (pts.length)
+      m.fitBounds(path?.length ? path.map(swap) : pts, {
+        padding: [42, 42],
         maxZoom: 16,
+        animate: false,
       });
-  }, [x.a, x.b, path]);
+  }, [JSON.stringify([x.a, x.b, driver]), path, follow]);
   return (
-    <div
-      ref={el}
-      style={{ height: 280, isolation: "isolate", marginTop: 12 }}
-    />
+    <div className="mapbox">
+      <div ref={el} style={{ height: "100%", isolation: "isolate" }} />
+      {fail && (
+        <small className="mapfail">Mapa indisponível. Confira a conexão.</small>
+      )}
+    </div>
   );
 }

@@ -1,0 +1,311 @@
+.booking {
+  display: grid;
+  grid-template-columns: minmax(360px, 410px) 1fr;
+  gap: 20px;
+  margin: 32px auto 12px;
+  align-items: start;
+}
+.booking .panel {
+  grid-area: 1/1;
+  border: 1px solid #2b3742;
+  padding: 26px;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #15222e, #0d151f 55%);
+}
+.panel h1 {
+  font-size: 31px;
+  margin: 14px 0 20px;
+}
+.live {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #cedbe3;
+  font-size: 13px;
+}
+.live i {
+  display: block;
+  background: #ffc56b;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.live i.on {
+  background: #30e792;
+  box-shadow: 0 0 0 4px #30e79215;
+}
+.switch,
+.duo,
+.dashline,
+.addressLine {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.switch {
+  background: #080f16;
+  padding: 4px;
+  border-radius: 14px;
+  margin: 0 0 14px;
+}
+.switch button,
+.duo label {
+  flex: 1;
+}
+.switch button {
+  background: none;
+  color: #adbdc8;
+  padding: 9px;
+}
+.switch .selected {
+  background: #213743;
+  color: #55e8f6;
+}
+.address {
+  position: relative;
+  margin: 10px 0;
+}
+.addressLine {
+  background: #0a1119;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid #31414d;
+  color: var(--cyan);
+}
+.addressLine:focus-within {
+  border-color: var(--cyan);
+}
+.addressLine label {
+  margin: 0;
+  flex: 1;
+  font-size: 11px;
+  color: #9cb4c4;
+}
+.addressLine input {
+  border: 0;
+  background: none;
+  outline: none;
+  padding: 1px;
+  margin-top: 4px;
+}
+.addressLine button {
+  padding: 8px;
+  background: #15313e;
+  min-height: 36px;
+  color: var(--cyan);
+}
+.textBtn {
+  color: var(--cyan);
+  background: none;
+  font-size: 12px;
+  padding: 4px 2px;
+  min-height: 28px;
+}
+.suggest:not(:empty) {
+  position: absolute;
+  top: 70px;
+  background: #12202b;
+  box-shadow: 0 16px 35px #0009;
+  border-radius: 10px;
+  padding: 9px;
+  z-index: 4;
+  width: 100%;
+  max-height: 250px;
+  overflow: auto;
+}
+.suggest button {
+  background: none;
+  color: white;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  width: 100%;
+  font-size: 14px;
+  text-align: left;
+  padding: 10px;
+  justify-content: start;
+}
+.suggest button:hover {
+  background: #233642;
+}
+.mapSide {
+  position: sticky;
+  top: 22px;
+  grid-column: 2;
+}
+.mapbox {
+  height: 345px;
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #1a2a36;
+}
+.mapSide .mapbox {
+  height: clamp(480px, 78vh, 850px);
+}
+.mapSide small {
+  font-size: 11px;
+  padding: 6px;
+}
+.mapAction,
+.mapfail {
+  position: absolute;
+  left: 12px;
+  bottom: 32px;
+  z-index: 2;
+  max-width: 90%;
+  background: #0b1925;
+  color: white;
+  padding: 10px;
+}
+.leaflet-container {
+  background: #1c2933;
+}
+.leaflet-tile-pane {
+  filter: invert(0.92) hue-rotate(175deg) saturate(0.6) brightness(1.35);
+}
+.pin {
+  background: white;
+  color: #09202d;
+  font: bold 15px/26px sans-serif;
+  text-align: center;
+  border: 2px solid #182932;
+  border-radius: 50%;
+  box-shadow: 0 2px 7px #0006;
+}
+.pin1 {
+  background: var(--cyan);
+}
+.pin2 {
+  background: #036cf5;
+  color: white;
+  border-color: white;
+  transform-origin: center;
+}
+.primary {
+  width: 100%;
+  margin: 16px 0;
+  padding: 16px;
+}
+.panel .spread {
+  font-size: 13px;
+  color: #a7bdcb;
+}
+.panel [role="alert"] {
+  color: #ffd186;
+}
+.summary {
+  padding: 14px;
+  background: #182e37;
+  border-radius: 14px;
+}
+.city {
+  background:
+    linear-gradient(90deg, #090e14, #090e14bb),
+    url("/sp.png") center/cover;
+  padding: 40px;
+  border-radius: 20px;
+}
+.admin {
+  margin-top: 12px;
+}
+.admin .mapbox {
+  height: 55dvh;
+}
+.admin h2 {
+  font-size: 23px;
+}
+.admin .tabs {
+  flex-wrap: nowrap;
+  overflow: auto;
+  padding-bottom: 6px;
+}
+.admin .tabs > * {
+  flex: none;
+}
+.admin article .tabs {
+  flex-wrap: wrap;
+}
+.dashline {
+  flex-wrap: wrap;
+}
+.offer {
+  background: #132735;
+  border: 2px solid var(--cyan);
+  padding: 17px;
+  border-radius: 18px;
+  position: fixed;
+  top: 10%;
+  width: min(92%, 500px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  box-shadow: 0 0 0 100vw #0008;
+  overflow-wrap: anywhere;
+}
+.offer b {
+  font-size: 20px;
+}
+.maneuver {
+  display: flex;
+  gap: 14px;
+  background: #193643;
+  padding: 18px;
+  font-size: 20px;
+  font-weight: bold;
+  border-radius: 14px;
+  margin: 8px 0;
+}
+.maneuver svg {
+  color: var(--cyan);
+  width: 30px;
+  height: 30px;
+}
+@media (max-width: 800px) {
+  .booking {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+    margin-top: 0;
+  }
+  .mapSide,
+  .panel {
+    width: 100%;
+    position: relative;
+    top: 0;
+  }
+  .mapSide .mapbox {
+    height: 29dvh;
+    min-height: 184px;
+    border-radius: 0;
+  }
+  .booking .panel {
+    padding: 20px;
+    border-radius: 20px 20px 0 0;
+    border-width: 1px 0;
+  }
+  .panel h1 {
+    font-size: 26px;
+    margin: 10px 0;
+  }
+  .mapSide small {
+    font-size: 10px;
+    padding: 3px 12px;
+  }
+  .city {
+    padding: 20px;
+  }
+  .admin .tabs button {
+    padding: 10px;
+  }
+  .admin .mapbox {
+    height: 44dvh;
+  }
+  .dashline {
+    gap: 0;
+  }
+  .dashline button {
+    font-size: 12px;
+    padding: 9px;
+  }
+}

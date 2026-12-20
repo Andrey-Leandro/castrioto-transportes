@@ -1,3 +1,4 @@
+import Cockpit from "./Cockpit";
 import { useEffect, useState } from "react";
 import {
   db,
@@ -160,7 +161,7 @@ function Panel({ uid }) {
   const [s, save] = useState<any>(),
     [tip, msg] = useState(""),
     [busy, wait] = useState(false),
-    [tab, select] = useState(0),
+    [tab, select] = useState(6),
     [month, period] = useState(dateSP(Date.now()).slice(0, 7)),
     [alert, setAlert] = useState(""),
     [filter, search] = useState("");
@@ -211,14 +212,14 @@ function Panel({ uid }) {
         reload,
       )
       .subscribe();
-    let t = setInterval(reload, 60000);
+    let t = setInterval(reload, 30000);
     return () => {
       clearInterval(t);
       db.removeChannel(c);
     };
   }, []);
   useEffect(() => {
-    if (s?.d.status !== "available") return;
+    if (!["available", "busy"].includes(s?.d.status)) return;
     let live = true;
     async function send() {
       try {
@@ -325,6 +326,13 @@ function Panel({ uid }) {
         p_reason: reason,
       }),
     );
+    if (a !== "mark_paid")
+      db.auth
+        .getSession()
+        .then(({ data }) =>
+          api({ op: "notify", id: r.id }, data.session.access_token),
+        )
+        .catch(() => {});
   }
   const acts = {
     pending: ["accept", "reject"],
@@ -426,6 +434,12 @@ function Panel({ uid }) {
           : "Agendamentos habilitados"}
       </small>
       <div className="row tabs">
+        <button
+          className={tab === 6 ? "" : "outline"}
+          onClick={() => select(6)}
+        >
+          GPS
+        </button>
         {tabs.map((v, i) => (
           <button
             key={v}
@@ -446,6 +460,10 @@ function Panel({ uid }) {
           {tip} ×
         </aside>
       )}
+      <Cockpit
+        {...{ s, act, run, busy, select, sendGPS }}
+        visible={tab === 6}
+      />
       <fieldset disabled={busy} key={tab}>
         {tab === 2 && (
           <input
@@ -461,7 +479,8 @@ function Panel({ uid }) {
             items.map((r) => (
               <article key={r.id}>
                 <em>
-                  {status(r)} · #{r.id.slice(0, 8)}
+                  {r.queued && r.status === "accepted" ? "Na fila" : status(r)}{" "}
+                  · #{r.id.slice(0, 8)}
                 </em>
                 <h3>
                   {r.customer_name} · {r.service}
@@ -515,7 +534,10 @@ function Panel({ uid }) {
                   </a>
                   {!expired(r) &&
                     r.payment_status !== "paid" &&
-                    acts[r.status]?.map((a, i) => (
+                    (r.queued && r.status === "accepted"
+                      ? ["cancel"]
+                      : acts[r.status]
+                    )?.map((a, i) => (
                       <button
                         key={a}
                         className={i ? "outline" : ""}

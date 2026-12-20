@@ -14,3 +14,6 @@ X-Content-Type-Options = "nosniff"
 X-Frame-Options = "DENY"
 Permissions-Policy = "geolocation=(self), microphone=(), camera=()"
 Content-Security-Policy = "default-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+
+[functions."agenda"]
+schedule = "* * * * *"
