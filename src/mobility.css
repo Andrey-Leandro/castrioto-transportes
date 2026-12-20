@@ -102,8 +102,8 @@
   min-height: 28px;
 }
 .suggest:not(:empty) {
-  position: absolute;
-  top: 70px;
+  position: relative;
+  margin-top: 5px;
   background: #12202b;
   box-shadow: 0 16px 35px #0009;
   border-radius: 10px;
@@ -124,6 +124,7 @@
   padding: 10px;
   justify-content: start;
 }
+.suggest button[aria-selected="true"],
 .suggest button:hover {
   background: #233642;
 }
@@ -308,4 +309,14 @@
     font-size: 12px;
     padding: 9px;
   }
+}
+
+.suggest button span {
+  overflow-wrap: anywhere;
+}
+.suggest button small {
+  display: block;
+}
+.addressLine label {
+  min-width: 0;
 }

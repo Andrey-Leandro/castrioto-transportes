@@ -1,3 +1,4 @@
+process.env.ORS_API_KEY = "test";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { infer } from "../netlify/lib/maps.mjs";
@@ -38,18 +39,16 @@ test("tarifa sugerida por endereço sem acentos", () =>
   ));
 test("sem origem reconhecida exige consulta", () =>
   assert.equal(infer({ from: "Barueri", to: "Lapa" }, []).fare, null));
-test("autocomplete consulta Pelias e preserva número informado pelo serviço", async () => {
+test("autocomplete consulta Photon e preserva número informado pelo serviço", async () => {
   const { suggest } = await import("../netlify/lib/maps.mjs");
   const orig = globalThis.fetch;
   try {
     globalThis.fetch = async (url) => {
-      assert.ok(
-        url.startsWith("https://api.heigit.org/pelias/v1/autocomplete?"),
-      );
+      assert.ok(url.startsWith("https://api.heigit.org/photon/v1/api?"));
       return Response.json({
         features: [
           {
-            properties: { label: "Rua Teste, 54" },
+            properties: { street: "Rua Teste", housenumber: "54" },
             geometry: { coordinates: [-46, -23] },
           },
         ],

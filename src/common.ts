@@ -45,7 +45,7 @@ export const expired = (r) =>
     ? Date.parse(r.offer_until) || Date.parse(r.created_at) + 60000
     : Date.parse(r.scheduled_at)) < serverTime();
 export const status = (r) => (expired(r) ? "Expirada" : names[r.status]);
-export async function api(x, token = "") {
+export async function api(x, token = "", signal?: AbortSignal) {
   const res = await fetch("/.netlify/functions/api", {
     method: "POST",
     headers: {
@@ -53,7 +53,9 @@ export async function api(x, token = "") {
       ...(token ? { Authorization: "Bearer " + token } : {}),
     },
     body: JSON.stringify(x),
-    signal: AbortSignal.timeout(18000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(12000)])
+      : AbortSignal.timeout(18000),
   });
   if (!res.headers.get("content-type")?.includes("application/json"))
     throw Error("Servidor indisponível. Tente pelo WhatsApp.");

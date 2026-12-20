@@ -1,9 +1,20 @@
-# Castrioto Transportes 2.0
+# Castrioto Transportes 2.1
+
+## Atualização com o SQL 009 já aplicado
+
+1. Extraia o ZIP fora do repositório. Copie todo o conteúdo para a raiz do projeto, inclusive a pasta netlify. Mescle as pastas e substitua os arquivos de mesmo nome. Preserve .git e as configurações privadas. Não rode SQL novamente e mantenha as sete variáveis atuais. Não gere outro par VAPID.
+2. No GitHub Desktop, confira em Changes se aparecem netlify/functions/api.mjs, netlify/functions/agenda.mjs, netlify/lib/maps.mjs e netlify/lib/notify.mjs ao atualizar a partir do repositório com funções da 1.0. Se estiverem ausentes, confira a cópia da pasta netlify. Confira também tests/check-release.mjs. Não envie .env ou chaves.
+3. Na raiz, rode npm ci, npm test e npm run build. Com os testes e a compilação aprovados, faça um commit e Push origin. Aguarde o deploy automático do Netlify. Não envie só dist. Verifique as funções api e agenda. A rotina agenda roda a cada minuto e pode consumir créditos.
+4. Feche e reabra o site. Confira a disponibilidade e digite Rua Catarina no destino. Se necessário acrescente Jandira. Toque numa opção e verifique o marcador B. Teste também Shopping Tamboré. A rota requer dois pontos. Edite o destino e confira que a rota anterior desaparece. Quando aparecer apenas uma rua, confira o ponto no mapa e indique o número no complemento. A cobertura depende da base do provedor.
+5. Se a busca falhar, consulte os logs da função api. HeiGIT com 401 ou 403 indica problema de autorização, 429 indica limite, 0 indica falha de comunicação. Confira ORS_API_KEY disponível para Functions e acesso a Photon e direções. Não divulgue chaves. Os testes locais usam respostas simuladas e não validam credenciais.
+
+As instruções abaixo são históricas para quem ainda está na 1.0.
+
 Atualização para o projeto existente com SQL 001–008 e um motorista. Teste antes de abrir a operação. Use um ambiente de teste ou uma janela sem corridas.
 
 ## Instalação a partir da 1.0
 1. Preserve o ZIP antigo e um backup do banco. Não rode os SQLs anteriores. No SQL Editor do mesmo Supabase, copie e execute apenas sql/009_mobilidade.sql. Confira o resultado 009 OK. Ele preserva as tarifas e o histórico, altera a fila e o limite de aceite, cria dados de notificações e corrige o nome se estiver escrito Matheus Castrioto. Não muda o login. A rotina antiga manage_ride é reaproveitada como manage_base. Se houver erro, pare antes de publicar e copie apenas a mensagem de erro, ocultando dados pessoais.
-2. No Netlify, mantenha VITE_SUPABASE_URL (build e funções), VITE_SUPABASE_PUBLISHABLE_KEY (build), SUPABASE_SECRET_KEY e ORS_API_KEY (somente funções). As duas últimas devem permanecer secretas. Não salve chaves no GitHub. Confira se a chave HeiGIT tem acesso a direções e Pelias. O projeto usa api.heigit.org/openrouteservice/v2/directions/driving-car/geojson e api.heigit.org/pelias/v1 para autocomplete, busca e geocodificação reversa.
+2. No Netlify, mantenha VITE_SUPABASE_URL (build e funções), VITE_SUPABASE_PUBLISHABLE_KEY (build), SUPABASE_SECRET_KEY e ORS_API_KEY (somente funções). As duas últimas devem permanecer secretas. Não salve chaves no GitHub. Confira se a chave HeiGIT tem acesso a direções e Photon. O projeto usa api.heigit.org/openrouteservice/v2/directions/driving-car/geojson e api.heigit.org/photon/v1 para autocomplete, busca e geocodificação reversa.
 3. Para Web Push, gere uma vez o par VAPID em um computador confiável. Com Node 22.12+ instalado, execute na pasta do projeto após extrair, antes do push, os comandos abaixo. Não compartilhe prints do resultado.
 
     npm ci

@@ -21,32 +21,90 @@ function Address({ k, x, change, locate, choose }) {
   const [focus, on] = useState(false),
     [matches, set] = useState<any[]>([]),
     [hint, msg] = useState("");
+  const [index, highlight] = useState(-1);
+  const [retry, again] = useState(0);
+  const [failed, fail] = useState(false);
+  const query = value.trim();
+  const near = x.a;
+  const open = focus && !x[k] && query.length >= 3;
+  const listId = "places-" + k;
+  function select(m) {
+    change({ [field]: m.label, [k]: m.point, [k + "Approx"]: m.street });
+    on(false);
+  }
   useEffect(() => {
     let live = true;
     set([]);
+    highlight(-1);
+    fail(false);
     msg("");
-    if (!focus || value.trim().length < 4 || x[k]) return;
-    msg("Procurando…");
-    const timer = setTimeout(
-      () =>
-        api({ op: "search", query: value, near: x.a })
-          .then((v) => {
-            if (live) {
-              set(v);
-              msg(v.length ? "" : "Inclua cidade e número ou marque no mapa.");
-            }
-          })
-          .catch((e) => live && msg(e.message)),
-      450,
-    );
+    if (!open) return;
+    msg("Buscando endereços…");
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const v = await api(
+          { op: "search", query, near },
+          "",
+          controller.signal,
+        );
+        if (!live) return;
+        if (!Array.isArray(v))
+          throw Error("Busca indisponível. Marque no mapa.");
+        set(v);
+        msg(
+          v.length
+            ? ""
+            : "Nenhum resultado. Acrescente o bairro ou a cidade, ou marque no mapa.",
+        );
+      } catch (e: any) {
+        if (live) {
+          fail(true);
+          msg(
+            e.name === "Error" && !/rota/i.test(e.message)
+              ? e.message
+              : "Não foi possível buscar endereços. Confira a conexão ou marque no mapa.",
+          );
+        }
+      }
+    }, 350);
     return () => {
       live = false;
       clearTimeout(timer);
+      controller.abort();
     };
-  }, [value, focus, x[k]]);
+  }, [query, open, near, retry]);
+  function navigate(e) {
+    if (e.key === "Escape") {
+      on(false);
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (open && matches[index]) select(matches[index]);
+      else if (!x[k]) on(true);
+      return;
+    }
+    if (!["ArrowUp", "ArrowDown"].includes(e.key) || !matches.length || !open)
+      return;
+    e.preventDefault();
+    const i =
+      e.key === "ArrowDown"
+        ? (index + 1) % matches.length
+        : index <= 0
+          ? matches.length - 1
+          : index - 1;
+    highlight(i);
+    document.getElementById(listId + i)?.scrollIntoView({ block: "nearest" });
+  }
   const label = first ? "Embarque" : "Destino";
   return (
-    <div className="address">
+    <div
+      className="address"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) on(false);
+      }}
+    >
       <div className="addressLine">
         <MapPin />
         <label>
@@ -59,8 +117,25 @@ function Address({ k, x, change, locate, choose }) {
             maxLength={245}
             placeholder={first ? "Rua e número ou GPS" : "Para onde vamos?"}
             onFocus={() => on(true)}
-            onBlur={() => setTimeout(() => on(false), 220)}
-            onChange={(e) => change({ [field]: e.target.value, [k]: null })}
+            onClick={() => on(true)}
+            onKeyDown={navigate}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={open}
+            aria-controls={open ? listId : undefined}
+            aria-activedescendant={
+              open && index >= 0 ? listId + index : undefined
+            }
+            onChange={(e) => {
+              on(true);
+              if (e.target.value.trim() !== query) set([]);
+              highlight(-1);
+              change({
+                [field]: e.target.value,
+                [k]: null,
+                [k + "Approx"]: false,
+              });
+            }}
           />
         </label>
         {first && (
@@ -74,24 +149,43 @@ function Address({ k, x, change, locate, choose }) {
           </button>
         )}
       </div>
-      {focus && (
+      {open && (
         <div className="suggest">
-          {matches.map((m, i) => (
+          <div role="listbox" id={listId} aria-label={"Sugestões de " + label}>
+            {matches.map((m, i) => (
+              <button
+                type="button"
+                key={i}
+                role="option"
+                id={listId + i}
+                aria-selected={index === i}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => select(m)}
+              >
+                <MapPin />
+                <span>
+                  {m.label}
+                  {m.street && <small>Rua sem número · ponto aproximado</small>}
+                </span>
+              </button>
+            ))}
+          </div>
+          {hint && <small role="status">{hint}</small>}
+          {failed && (
             <button
-              key={i}
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                change({ [field]: m.label, [k]: m.point });
-                on(false);
-              }}
+              onClick={() => again(retry + 1)}
             >
-              <MapPin />
-              {m.label}
+              Tentar novamente
             </button>
-          ))}
-          {hint && <small>{hint}</small>}
+          )}
         </div>
+      )}
+      {x[k] && x[k + "Approx"] && (
+        <small>
+          Confira o ponto no mapa e informe o número na próxima etapa.
+        </small>
       )}
       <button type="button" className="textBtn" onClick={choose}>
         Marcar {label.toLowerCase()} no mapa
@@ -99,7 +193,15 @@ function Address({ k, x, change, locate, choose }) {
     </div>
   );
 }
-export default function Order({ info, addr, online, connected, wa }) {
+export default function Order({
+  info,
+  addr,
+  online,
+  connected,
+  wa,
+  connectionError = "",
+  reconnect = () => {},
+}) {
   const [x, set] = useState<any>({
     from: "",
     to: "",
@@ -129,6 +231,7 @@ export default function Order({ info, addr, online, connected, wa }) {
     }
   }, [online, connected]);
   const root = useRef<HTMLDivElement>(null);
+  const [routeAttempt, recalculate] = useState(0);
   const [token] = useState(() =>
     Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) =>
       v.toString(16).padStart(2, "0"),
@@ -176,10 +279,10 @@ export default function Order({ info, addr, online, connected, wa }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [x.a, x.b, x.service, x.now, x.from, x.to]);
+  }, [x.a, x.b, x.service, x.now, x.from, x.to, routeAttempt]);
   function pin(k, p, title) {
     const field = k === "a" ? "from" : "to";
-    change({ [k]: p, [field]: title });
+    change({ [k]: p, [field]: title, [k + "Approx"]: false });
     const ticket = revision.current[k];
     api({ op: "reverse", point: p })
       .then((v) => {
@@ -289,8 +392,13 @@ export default function Order({ info, addr, online, connected, wa }) {
               ? "Aceitando pedidos agora"
               : connected
                 ? "Agendamentos disponíveis"
-                : "Consulte a disponibilidade"}
+                : connectionError || "Conectando ao serviço de corridas…"}
           </div>
+          {!connected && connectionError && (
+            <button type="button" className="textBtn" onClick={reconnect}>
+              Reconectar
+            </button>
+          )}
           <h1>{mode ? "Confirme sua viagem" : "Para onde vamos?"}</h1>
           {!mode ? (
             <>
@@ -441,6 +549,15 @@ export default function Order({ info, addr, online, connected, wa }) {
             </small>
           )}
           {err && <p role="alert">{err}</p>}
+          {hint && x.a && x.b && !loading && (
+            <button
+              type="button"
+              className="outline"
+              onClick={() => recalculate(routeAttempt + 1)}
+            >
+              Tentar calcular de novo
+            </button>
+          )}
           {hint && x.now && (
             <button
               type="button"

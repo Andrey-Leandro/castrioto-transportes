@@ -1,3 +1,4 @@
+export const apiVersion = "2.1.0";
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { check, price, validate, coords } from "../lib/rules.mjs";
@@ -8,56 +9,45 @@ async function data(q) {
   let { data, error } = await q;
   if (error) {
     if (error.code === "P0001") throw new Error(error.message);
-    throw new Error("Verifique a configuração do banco e o SQL 008.");
+    throw new Error("Verifique a configuração do banco e o SQL 009.");
   }
   return data;
 }
 const env = process.env;
-async function ors(path, body) {
-  try {
-    const r = await fetch("https://api.openrouteservice.org/" + path, {
-      headers: {
-        Authorization: env.ORS_API_KEY,
-        "Content-Type": "application/json",
-      },
-      method: body ? "POST" : "GET",
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(5500),
-    });
-    if (r.ok) return await r.json();
-  } catch {}
-  throw new Error(
-    "Rota indisponível. Ajuste os pontos ou agende para orçamento.",
-  );
-}
-async function route(points) {
-  check(points.every(coords), "Marque os pontos no mapa.");
-  let r = (
-    await ors("v2/directions/driving-car/geojson", {
-      coordinates: points,
-      instructions: false,
-      radiuses: points.map(() => 350),
-    })
-  ).features[0];
-  return {
-    km: r.properties.summary.distance / 1000,
-    min: Math.ceil(r.properties.summary.duration / 60),
-    path: r.geometry.coordinates,
-  };
+import { route, suggest, infer, reverse } from "../lib/maps.mjs";
+import { notify, key, valid } from "../lib/notify.mjs";
+async function auth(db, req, d) {
+  const {
+    data: { user },
+  } = await db.auth.getUser(req.headers.get("Authorization")?.slice(7) || "");
+  check(user && user.id === d.user_id, "Entre como motorista.");
 }
 async function pickup(db, d, a) {
   const l = await data(
     db.from("driver_locations").select("*").eq("driver_id", d.id).maybeSingle(),
   );
   check(
-    d.status === "available" &&
+    (d.status === "available" || (d.status === "busy" && d.accept_next)) &&
       l &&
       Date.parse(l.updated_at) > Date.now() - 90000 &&
       l.accuracy_m != null &&
       l.accuracy_m <= 100,
     "Motorista indisponível. Selecione agendamento.",
   );
-  const r = await route([[l.longitude, l.latitude], a]);
+  let start = [l.longitude, l.latitude];
+  if (d.status === "busy") {
+    const active = await data(
+      db
+        .from("rides")
+        .select("destination_lng,destination_lat")
+        .eq("driver_id", d.id)
+        .eq("status", "in_progress")
+        .maybeSingle(),
+    );
+    check(active, "Fila indisponível.");
+    start = [active.destination_lng, active.destination_lat];
+  }
+  const r = await route([start, a]);
   check(
     r.km <= Number(d.max_pickup_km),
     "Fora do raio de busca. Você pode agendar.",
@@ -100,53 +90,142 @@ export default async function handler(req, ctx) {
         db
           .from("rides")
           .select(
-            "id,status,scheduled_at,estimated_price,final_price,payment_status,rejection_reason,service,created_at,ride_type",
+            "id,status,scheduled_at,estimated_price,final_price,payment_status,rejection_reason,service,created_at,ride_type,queued,eta_at,offer_until,driver_id,pickup_minutes,origin_lat,origin_lng,destination_lat,destination_lng",
           )
           .eq("ticket_hash", hash(x.token))
           .maybeSingle(),
       );
-      if (ticket) return reply(ticket);
+      if (ticket) {
+        const { driver_id, ...v } = ticket;
+        if (
+          !v.queued &&
+          ["on_the_way", "arrived", "in_progress"].includes(v.status)
+        ) {
+          const l = await data(
+            db
+              .from("driver_locations")
+              .select("latitude,longitude,updated_at,accuracy_m")
+              .eq("driver_id", driver_id)
+              .maybeSingle(),
+          );
+          if (
+            l &&
+            Date.parse(l.updated_at) > Date.now() - 45000 &&
+            l.accuracy_m <= 100
+          )
+            v.position = [l.longitude, l.latitude];
+        } else if (v.queued && v.status === "accepted") {
+          const current = await data(
+            db
+              .from("rides")
+              .select("started_at,eta_at,estimated_minutes")
+              .eq("driver_id", driver_id)
+              .eq("status", "in_progress")
+              .maybeSingle(),
+          );
+          if (current)
+            v.wait =
+              Math.max(
+                1,
+                Math.ceil(
+                  ((Date.parse(current.eta_at) ||
+                    Date.parse(current.started_at) +
+                      60000 * current.estimated_minutes) -
+                    Date.now()) /
+                    60000,
+                ),
+              ) + v.pickup_minutes;
+        }
+        return reply({ ...v, server: Date.now() });
+      }
       check(x.op !== "track", "Link não encontrado.");
     }
     if (x.op === "available")
       return reply({
+        server: Date.now(),
         online:
           !!env.ORS_API_KEY &&
           (await data(db.rpc("get_driver_availability"))).available,
       });
+    if (x.op === "reverse") {
+      await limit(ip + "reverse", 15, 60);
+      return reply(await reverse(x.point));
+    }
     if (x.op === "search") {
       await limit(ip + "geo", 18, 60);
       check(
         typeof x.query === "string" &&
-          x.query.length >= 4 &&
+          x.query.trim().length >= 3 &&
           x.query.length <= 250,
       );
-      const r = await ors(
-        "geocode/search?boundary.country=BR&size=4&focus.point.lat=-23.5&focus.point.lon=-46.85&text=" +
-          encodeURIComponent(x.query),
-      );
-      return reply(
-        r.features.map((f) => ({
-          label: f.properties.label,
-          point: f.geometry.coordinates,
-        })),
-      );
+      return reply(await suggest(x));
     }
+    if (x.op === "pushKey") return reply({ key });
     const d = await data(
       db
         .from("drivers")
         .select(
-          "id,user_id,display_name,bio,avatar_url,status,max_pickup_km,vehicle_model,vehicle_year,vehicle_color",
+          "id,user_id,display_name,bio,avatar_url,status,accept_next,max_pickup_km,vehicle_model,vehicle_year,vehicle_color",
         )
         .single(),
     );
-    if (x.op === "refresh") {
-      const {
-        data: { user },
-      } = await db.auth.getUser(
-        req.headers.get("Authorization")?.slice(7) || "",
+    if (x.op === "subscribe") {
+      check(
+        key && valid(x.sub),
+        "Notificações indisponíveis. Confira VAPID e o navegador.",
       );
-      check(user && user.id === d.user_id, "Login necessário.");
+      let target = { driver_id: d.id, ride_id: null };
+      if (x.token) {
+        const r = await data(
+          db
+            .from("rides")
+            .select("id")
+            .eq("ticket_hash", hash(x.token))
+            .single(),
+        );
+        target = { ride_id: r.id, driver_id: null };
+      } else await auth(db, req, d);
+      await data(
+        db
+          .from("push_links")
+          .upsert({ ...target, endpoint: x.sub.endpoint, payload: x.sub }),
+      );
+      return reply({ ok: true });
+    }
+    if (["refresh", "navigate", "notify"].includes(x.op)) {
+      await auth(db, req, d);
+      if (x.op === "navigate") {
+        await limit(ip + "nav", 20, 60);
+        return reply(await route([x.a, x.b], true));
+      }
+      if (x.op === "notify") {
+        const r = await data(
+          db
+            .from("rides")
+            .select("status,queued")
+            .eq("id", x.id)
+            .eq("driver_id", d.id)
+            .single(),
+        );
+        const text = {
+          accepted: r.queued
+            ? "Corrida aceita. Aguarde a viagem anterior."
+            : "Corrida confirmada",
+          on_the_way: "Mateus está a caminho",
+          arrived: "Mateus chegou",
+          rejected: "Pedido recusado",
+          cancelled: "Pedido cancelado",
+          in_progress: "Viagem iniciada",
+          completed: "Viagem concluída",
+        };
+        await notify(
+          db,
+          "ride_id",
+          x.id,
+          text[r.status] || "Pedido atualizado",
+        );
+        return reply({ ok: true });
+      }
       const ride = await data(
         db
           .from("rides")
@@ -197,6 +276,7 @@ export default async function handler(req, ctx) {
         vehicle_color,
       } = d;
       return reply({
+        apiVersion,
         settings,
         fares,
         driver: {
@@ -207,6 +287,7 @@ export default async function handler(req, ctx) {
           vehicle_year,
           vehicle_color,
         },
+        server: Date.now(),
         online:
           !!env.ORS_API_KEY &&
           (await data(db.rpc("get_driver_availability"))).available,
@@ -214,8 +295,9 @@ export default async function handler(req, ctx) {
     }
     check(["order", "quote"].includes(x.op));
     await limit(ip + "routes", 12, 60);
-    if (x.now) await limit(ip + "pickup", 8, 300);
+    if (x.now) await limit(ip + "pickup", 16, 300);
     if (x.op === "order") {
+      Object.assign(x, infer(x, fares));
       validate(x);
       check(settings.payment_methods.includes(x.pay));
       await limit(ip + "orders", 6, 600);
@@ -236,8 +318,15 @@ export default async function handler(req, ctx) {
       check(r, "Localize os dois endereços no mapa.");
       extra = await pickup(db, d, x.a);
     }
+    Object.assign(x, infer(x, fares));
     const value = price(x, settings, fares, r?.km);
-    if (x.op === "quote") return reply({ price: value, route: r });
+    if (x.op === "quote")
+      return reply({
+        price: value,
+        route: r,
+        pickup: extra.pickup_minutes,
+        queue: d.status === "busy",
+      });
     const day = settings.daily_rates;
     const mins =
       x.service === "Diária"
@@ -272,15 +361,19 @@ export default async function handler(req, ctx) {
     };
     if (coords(x.a)) [row.origin_lng, row.origin_lat] = x.a;
     if (coords(x.b)) [row.destination_lng, row.destination_lat] = x.b;
-    return reply(
-      await data(
-        db
-          .from("rides")
-          .insert(row)
-          .select("id,status,estimated_price")
-          .single(),
-      ),
+    const saved = await data(
+      db.from("rides").insert(row).select("id,status,estimated_price").single(),
     );
+    await notify(
+      db,
+      "driver_id",
+      d.id,
+      x.now
+        ? "Nova corrida • responda em 60 segundos"
+        : "Novo agendamento para avaliar",
+      x.now ? 55 : 3600,
+    ).catch(() => {});
+    return reply(saved);
   } catch (e) {
     return reply(
       {

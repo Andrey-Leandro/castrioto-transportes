@@ -38,7 +38,12 @@ globalThis.fetch = async (url, init) => {
       features: [
         {
           properties: { summary: { distance, duration: 600 } },
-          geometry: { coordinates: [] },
+          geometry: {
+            coordinates: [
+              [-46.85, -23.5],
+              [-46.7, -23.54],
+            ],
+          },
         },
       ],
     });
@@ -106,4 +111,101 @@ test("bloqueia raio excedido", async () => {
   driver = "available";
   distance = 12500;
   assert.match((await call({})).error, /raio/);
+});
+
+test("Rua Catarina e Shopping Tamboré consultam endereços sem pedir rota", async (t) => {
+  const fetchBase = globalThis.fetch;
+  let searches = 0;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    const u = new URL(url);
+    if (u.hostname !== "api.heigit.org") return fetchBase(url, opts);
+    assert.equal(u.pathname, "/photon/v1/api");
+    assert.equal(u.searchParams.get("countrycode"), "BR");
+    assert.equal(u.searchParams.get("lon"), "-46.91");
+    assert.equal(opts.headers.Authorization, "test");
+    searches++;
+    const name = u.searchParams.get("q");
+    const feature = (properties, coordinates) => ({
+      properties,
+      geometry: { coordinates },
+    });
+    const street = {
+      street: "Rua Catarina",
+      city: "Jandira",
+      district: "Vila Ercília",
+    };
+    const point = [-46.91, -23.52];
+    const f = feature({ ...street, housenumber: "54" }, point);
+    return js({
+      features:
+        name === "Shopping Tamboré"
+          ? [feature({ name, city: "Barueri" }, point)]
+          : [
+              feature(street, point),
+              f,
+              f,
+              feature(street, [300, 90]),
+              feature({ ...street, housenumber: "56" }, point),
+            ],
+    });
+  });
+  const result = await call({
+    op: "search",
+    query: "Rua Catarina",
+    near: [-46.91, -23.52],
+  });
+  assert.equal(result.length, 3);
+  assert.equal(result[0].street, true);
+  assert.equal(result[1].label, "Rua Catarina, 54, Vila Ercília, Jandira");
+  assert.equal(result[1].street, false);
+  assert.match(result[2].label, /56/);
+  assert.equal(
+    (
+      await call({
+        op: "search",
+        query: "Shopping Tamboré",
+        near: [-46.91, -23.52],
+      })
+    )[0].label,
+    "Shopping Tamboré, Barueri",
+  );
+  assert.equal(searches, 2);
+});
+test("falhas de busca não indicam falha de rota", async (t) => {
+  const base = globalThis.fetch;
+  let status = 403;
+  t.mock.method(globalThis, "fetch", async (url, opts) =>
+    new URL(url).hostname === "api.heigit.org"
+      ? new Response(null, { status })
+      : base(url, opts),
+  );
+  for (status of [403, 429, 500]) {
+    const { error } = await call({ op: "search", query: "Rua Catarina" });
+    assert.match(error, /endereços|Busca/);
+    assert.doesNotMatch(error, /rota/i);
+  }
+});
+test("localização por GPS usa latitude e longitude na ordem correta", async (t) => {
+  const base = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    const u = new URL(url);
+    if (u.hostname !== "api.heigit.org") return base(url, opts);
+    assert.equal(u.pathname, "/photon/v1/reverse");
+    assert.equal(u.searchParams.get("lat"), "-23.5");
+    return js({
+      features: [
+        {
+          properties: { street: "Rua A", city: "Barueri" },
+          geometry: { coordinates: [-46.85, -23.5] },
+        },
+      ],
+    });
+  });
+  assert.equal(
+    (await call({ op: "reverse", point: [-46.85, -23.5] })).label,
+    "Rua A, Barueri",
+  );
+});
+test("a interface recebe a identificação da API 2.1", async () => {
+  assert.equal((await call({ op: "info" })).apiVersion, "2.1.0");
 });

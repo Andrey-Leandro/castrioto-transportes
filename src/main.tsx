@@ -56,7 +56,9 @@ function Logo() {
 function App() {
   const [page, set] = state(recovery ? "#motorista" : location.hash),
     [info, update] = state<any>(defaultInfo),
-    [connected, connect] = state(false);
+    [connected, connect] = state(false),
+    [connectionError, report] = state(""),
+    [attempt, retry] = state(0);
   effect(() => {
     window.onhashchange = () => {
       set(location.hash);
@@ -73,6 +75,7 @@ function App() {
     async function refresh() {
       try {
         let v = await api({ op: "info" });
+        if (v.apiVersion !== "2.1.0") throw Error("versao");
         if (
           !v.settings?.daily_rates ||
           !v.settings?.pricing ||
@@ -83,10 +86,18 @@ function App() {
           throw Error();
         if (live) {
           update(v);
+          report("");
           connect(true);
         }
-      } catch {
-        if (live) connect(false);
+      } catch (e: any) {
+        if (live) {
+          connect(false);
+          report(
+            e.message === "versao"
+              ? "Servidor desatualizado. Avise o motorista."
+              : "Não foi possível consultar a disponibilidade.",
+          );
+        }
       }
     }
     refresh();
@@ -113,7 +124,7 @@ function App() {
       clearInterval(t);
       clearInterval(v);
     };
-  }, [page]);
+  }, [page, attempt]);
   const c = info.settings.company,
     wa = "https://wa.me/" + c.whatsapp,
     d = info.driver,
@@ -156,7 +167,11 @@ function App() {
           <>
             <Order
               key={JSON.stringify(addr)}
-              {...{ addr, info, online, connected, wa }}
+              {...{ addr, info, online, connected, wa, connectionError }}
+              reconnect={() => {
+                report("");
+                retry(attempt + 1);
+              }}
             />
             <section className="wrap block">
               <h2>Como você quer viajar?</h2>
