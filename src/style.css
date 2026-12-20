@@ -1,0 +1,491 @@
+:root {
+  color-scheme: dark;
+  --ink: #090e14;
+  --cyan: #23d9eb;
+  --line: #293440;
+  --muted: #b6c3cf;
+  font:
+    16px "Manrope Variable",
+    sans-serif;
+  scroll-behavior: smooth;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+.wrap {
+  width: min(1140px, 88%);
+  margin: auto;
+}
+header {
+  background: #080c11;
+  border-bottom: 1px solid #ffffff14;
+}
+nav,
+footer,
+.row,
+.brand,
+.links,
+.btn,
+button,
+.starter,
+.starter label,
+.eyebrow,
+.fares a,
+.fareEdit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+nav,
+footer,
+.spread,
+.fares a {
+  justify-content: space-between;
+}
+nav {
+  height: 84px;
+}
+.brand {
+  font: 800 19px "Sora Variable";
+  gap: 10px;
+  line-height: 1;
+}
+.brand small {
+  font: 600 10px "Manrope Variable";
+  letter-spacing: 3.6px;
+  color: white;
+  text-align: center;
+  margin-top: 4px;
+}
+.brand img {
+  width: 69px;
+  mix-blend-mode: screen;
+}
+.links {
+  gap: 36px;
+  font-weight: 600;
+  color: #dce3eb;
+  font-size: 14px;
+}
+a:hover,
+em,
+.tile > svg,
+.starter svg,
+.eyebrow,
+b {
+  color: var(--cyan);
+}
+button,
+.btn {
+  display: inline-flex;
+  justify-content: center;
+  background: var(--cyan);
+  border: 1px solid transparent;
+  color: #041317;
+  font: 800 15px "Manrope Variable";
+  padding: 14px 21px;
+  border-radius: 11px;
+  cursor: pointer;
+  transition: 0.18s;
+  min-height: 46px;
+}
+button:hover,
+.btn:hover {
+  background: #79f0fc;
+  color: #021417;
+}
+.outline {
+  color: #e0ecf5;
+  background: #101923;
+  border-color: #344451;
+  padding: 11px 16px;
+  font-size: 14px;
+}
+.outline svg {
+  color: var(--cyan);
+}
+.outline:hover svg {
+  color: inherit;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  vertical-align: middle;
+}
+.hero {
+  background:
+    linear-gradient(
+      90deg,
+      #060d15ed,
+      rgba(5, 12, 19, 0.55) 43%,
+      transparent 78%
+    ),
+    linear-gradient(0deg, #090e14, transparent 28%),
+    url("/sp.png") center 51% / cover;
+  padding: clamp(65px, 6.8vw, 125px) 0 74px;
+}
+.eyebrow {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 2.1px;
+  font-weight: 800;
+}
+.eyebrow span {
+  height: 2px;
+  width: 30px;
+  background: var(--cyan);
+}
+h1,
+h2,
+h3 {
+  font-family: "Sora Variable", sans-serif;
+  letter-spacing: -0.045em;
+}
+h1 {
+  font-size: clamp(44px, 6.3vw, 88px);
+  line-height: 1.07;
+  margin: 22px 0;
+}
+em {
+  font-style: normal;
+  font-weight: inherit;
+}
+h2 {
+  font-size: clamp(26px, 3vw, 38px);
+  margin: 14px 0 22px;
+}
+h3 {
+  font-size: 20px;
+  margin: 18px 0 6px;
+}
+p,
+small,
+.tile span {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.hero p {
+  font-size: 19px;
+  color: #dfebf3;
+}
+small {
+  display: block;
+  font-size: 13px;
+}
+.starter {
+  margin: 36px 0 16px;
+  padding: 10px 10px 10px 24px;
+  background: #101821f7;
+  border: 1px solid #3c4a57;
+  border-radius: 18px;
+  max-width: 810px;
+  box-shadow: 0 20px 40px #0003;
+}
+.starter label {
+  flex: 1;
+  margin: 0;
+  gap: 6px;
+}
+.starter label + label {
+  border-left: 1px solid #41505c;
+  padding-left: 22px;
+}
+.starter input {
+  border: 0;
+  background: transparent;
+  margin: 0;
+  padding: 10px;
+  font-size: 15px;
+}
+.starter input::placeholder {
+  color: #d3dce4;
+}
+.starter button {
+  padding: 18px 24px;
+}
+.starter button svg {
+  color: inherit;
+}
+.block {
+  padding: 42px 0;
+}
+.cards,
+.two,
+.fares {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.tile,
+article,
+main form {
+  background: linear-gradient(125deg, #141f2a, #0e151d);
+  padding: 26px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+.tile {
+  transition: 0.2s;
+}
+.tile:hover {
+  transform: translateY(-3px);
+  border-color: var(--cyan);
+}
+.tile > svg {
+  width: 30px;
+  height: 30px;
+}
+.tile .corner {
+  float: right;
+  width: 20px;
+  color: #8b9aaa;
+}
+.tile span {
+  font-size: 14px;
+}
+.two,
+.fares {
+  grid-template-columns: 1fr 1fr;
+}
+.fares {
+  margin: 15px 0;
+  gap: 0 36px;
+}
+.fares a {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+b {
+  white-space: nowrap;
+}
+.profile {
+  gap: 32px;
+}
+.profile img {
+  border-radius: 50%;
+  width: 144px;
+  height: 144px;
+  object-fit: cover;
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding: 34px 0;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+main {
+  width: min(710px, 92%);
+  margin: 46px auto;
+  min-height: 65vh;
+}
+main.admin {
+  width: min(900px, 94%);
+}
+main form,
+article,
+main small,
+main .row {
+  margin: 14px 0;
+}
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid #384959;
+  background: #0a121b;
+  border-radius: 10px;
+  padding: 13px;
+  font: 500 16px "Manrope Variable";
+  margin-top: 7px;
+  color: white;
+}
+input[type="checkbox"] {
+  accent-color: var(--cyan);
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+input:focus,
+textarea:focus,
+select:focus,
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+label {
+  display: block;
+  margin: 15px 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+label .row input {
+  margin: 0;
+}
+fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+main button,
+main .btn {
+  margin: 4px 5px 4px 0;
+}
+.tabs {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.tabs label {
+  margin: 6px;
+}
+aside {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #e5faff;
+  color: #04202e;
+  cursor: pointer;
+  z-index: 50;
+  width: min(90%, 450px);
+  padding: 18px;
+  border-radius: 14px;
+  box-shadow: 0 3px 30px #0009;
+}
+.fareEdit {
+  padding: 8px 16px;
+  margin: 5px 0;
+}
+.fareEdit label {
+  flex: 1;
+}
+.fareEdit input[type="number"] {
+  width: 108px;
+  margin: 0;
+}
+@media (max-width: 800px) {
+  .links,
+  .desk {
+    display: none;
+  }
+  .wrap {
+    width: 90%;
+  }
+  nav {
+    height: 72px;
+  }
+  .brand {
+    font-size: 15px;
+    gap: 4px;
+  }
+  .brand img {
+    width: 46px;
+  }
+  .brand small {
+    font-size: 8px;
+    letter-spacing: 2.7px;
+  }
+  nav .outline {
+    font-size: 12px;
+    padding: 9px;
+    gap: 6px;
+    min-height: 39px;
+  }
+  .hero {
+    background-position: 74% center;
+    padding: 65px 0 34px;
+    background-image:
+      linear-gradient(90deg, #060e17de, transparent 125%),
+      linear-gradient(0deg, #090e14 1%, transparent 68%), url("/sp.png");
+  }
+  h1 {
+    font-size: clamp(39px, 10.6vw, 65px);
+    margin: 18px 0;
+  }
+  .hero p {
+    font-size: 16px;
+    max-width: 320px;
+  }
+  .starter {
+    display: block;
+    padding: 10px 14px 14px;
+    margin-top: 30px;
+  }
+  .starter label {
+    padding: 6px;
+  }
+  .starter label + label {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 6px;
+  }
+  .starter button {
+    width: 100%;
+    margin-top: 8px;
+    padding: 14px;
+  }
+  .cards,
+  .two,
+  .fares {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .two {
+    gap: 0;
+  }
+  .two label {
+    margin: 7px 0;
+  }
+  .block {
+    padding: 22px 0;
+  }
+  .profile,
+  footer {
+    flex-direction: column;
+    align-items: start;
+    gap: 14px;
+  }
+  .profile img {
+    width: 92px;
+    height: 92px;
+  }
+  main {
+    margin: 25px auto;
+  }
+  main form,
+  article {
+    padding: 14px;
+  }
+  .fareEdit {
+    flex-wrap: wrap;
+  }
+  .fareEdit label {
+    flex-basis: 100%;
+    margin: 3px;
+  }
+  .eyebrow {
+    font-size: 10px;
+  }
+  .hero small {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
