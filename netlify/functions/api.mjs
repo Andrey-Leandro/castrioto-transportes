@@ -1,4 +1,4 @@
-export const apiVersion = "2.2.0";
+export const apiVersion = "3.0.0";
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { check, price, validate, coords } from "../lib/rules.mjs";
@@ -10,7 +10,7 @@ async function data(q) {
   if (error) {
     console.warn("Supabase", error.code || "sem código");
     if (error.code === "P0001") throw new Error(error.message);
-    throw new Error("Verifique a configuração do banco e o SQL 009.");
+    throw new Error("Confira a conexão e a atualização SQL 010.");
   }
   return data;
 }
@@ -128,13 +128,32 @@ export default async function handler(req, ctx) {
       );
     const ip = ctx.ip || "local";
     await limit(ip, 100, 60);
-    if (x.op === "track" || x.op === "order") {
+    if (x.op === "reportPix") {
+      check(/^[a-f0-9]{64}$/.test(x.token) && Number(x.amount) > 0);
+      await limit(ip + "pix", 8, 60);
+      const driver = await data(
+        db.rpc("report_pix", {
+          p_hash: hash(x.token),
+          p_amount: Number(x.amount),
+        }),
+      );
+      if (driver)
+        await notify(
+          db,
+          "driver_id",
+          driver,
+          "Pix informado. Confira o extrato antes de liberar a viagem.",
+        ).catch(() => {});
+      else throw Error("Confira o estado do pedido. Não repita o pagamento.");
+      return reply({ ok: true });
+    }
+    if (["track", "trackPath", "order"].includes(x.op)) {
       check(/^[a-f0-9]{64}$/.test(x.token));
       let ticket = await data(
         db
           .from("rides")
           .select(
-            "id,status,scheduled_at,estimated_price,final_price,payment_status,rejection_reason,service,created_at,ride_type,queued,eta_at,offer_until,driver_id,pickup_minutes,origin_lat,origin_lng,destination_lat,destination_lng",
+            "id,status,scheduled_at,estimated_price,final_price,payment_method,pix_required,pix_reported_at,pix_confirmed_at,payment_status,rejection_reason,service,created_at,ride_type,queued,eta_at,offer_until,driver_id,pickup_minutes,origin_address,destination_address,origin_lat,origin_lng,destination_lat,destination_lng",
           )
           .eq("ticket_hash", hash(x.token))
           .maybeSingle(),
@@ -151,14 +170,24 @@ export default async function handler(req, ctx) {
               .select("latitude,longitude,updated_at,accuracy_m")
               .eq("driver_id", driver_id)
               .maybeSingle(),
-          );
+          ).catch(() => null);
           if (
             l &&
             Date.parse(l.updated_at) > Date.now() - 45000 &&
-            l.accuracy_m <= 100
-          )
+            Date.parse(l.updated_at) <= Date.now() + 5000 &&
+            l.accuracy_m != null &&
+            l.accuracy_m >= 0 &&
+            l.accuracy_m <= 100 &&
+            coords([l.longitude, l.latitude])
+          ) {
             v.position = [l.longitude, l.latitude];
-        } else if (v.queued && v.status === "accepted") {
+            v.positionAt = l.updated_at;
+          }
+        } else if (
+          x.op !== "trackPath" &&
+          v.queued &&
+          v.status === "accepted"
+        ) {
           const current = await data(
             db
               .from("rides")
@@ -180,9 +209,25 @@ export default async function handler(req, ctx) {
                 ),
               ) + v.pickup_minutes;
         }
+        if (x.op === "trackPath") {
+          await limit(ip + "passengerRoute", 10, 60);
+          const a = [v.origin_lng, v.origin_lat],
+            b = [v.destination_lng, v.destination_lat];
+          const pair =
+            v.status === "on_the_way"
+              ? [v.position, a]
+              : v.status === "in_progress"
+                ? [v.position, b]
+                : ["pending", "accepted"].includes(v.status)
+                  ? [a, b]
+                  : null;
+          if (!pair?.every(coords))
+            return reply({ status: v.status, path: null });
+          return reply({ status: v.status, ...(await route(pair)) });
+        }
         return reply({ ...v, server: Date.now() });
       }
-      check(x.op !== "track", "Link não encontrado.");
+      check(x.op === "order", "Link não encontrado.");
     }
     if (x.op === "reverse") {
       await limit(ip + "reverse", 15, 60);
@@ -208,6 +253,28 @@ export default async function handler(req, ctx) {
     );
     if (x.op === "available")
       return reply({ ...(await availability(db, d)), server: Date.now() });
+    if (x.op === "testPush") {
+      await auth(db, req, d);
+      await limit(ip + "testPush", 3, 60);
+      check(
+        key && typeof x.endpoint === "string" && x.endpoint.length > 10,
+        "Ative os alertas primeiro.",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10000));
+      const sent = await notify(
+        db,
+        "driver_id",
+        d.id,
+        "Teste de alerta · Castrioto",
+        60,
+        x.endpoint,
+      );
+      check(
+        sent > 0,
+        "Falha no envio. Reative os alertas e confira as chaves VAPID.",
+      );
+      return reply({ ok: true });
+    }
     if (x.op === "subscribe") {
       check(
         key && valid(x.sub),
@@ -215,6 +282,18 @@ export default async function handler(req, ctx) {
       );
       let target = { driver_id: d.id, ride_id: null };
       if (x.token) {
+        check(/^[a-f0-9]{64}$/.test(x.token));
+        const current = await data(
+          db
+            .from("push_links")
+            .select("driver_id")
+            .eq("endpoint", x.sub.endpoint)
+            .maybeSingle(),
+        );
+        check(
+          !current?.driver_id,
+          "Este aparelho já recebe alertas do motorista. Use outro para o passageiro.",
+        );
         const r = await data(
           db
             .from("rides")
@@ -275,11 +354,20 @@ export default async function handler(req, ctx) {
           .eq("ride_type", "immediate")
           .single(),
       );
+      // A distância já foi validada na criação. Não repetir o roteamento para aceitar.
+      const origin = await pickupOrigin(db, d);
+      check(origin, "Atualize o GPS e tente novamente.");
+      check(
+        !!ride.queued === (d.status === "busy"),
+        "A fila mudou. Solicite novamente.",
+      );
+      check(ride.gps_checked_at, "Pedido sem verificação de embarque.");
       await data(
         db
           .from("rides")
-          .update(await pickup(db, d, [ride.origin_lng, ride.origin_lat]))
-          .eq("id", ride.id),
+          .update({ gps_checked_at: origin.checked })
+          .eq("id", ride.id)
+          .eq("status", "pending"),
       );
       return reply({ ok: true });
     }

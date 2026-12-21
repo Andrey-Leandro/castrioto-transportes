@@ -206,8 +206,8 @@ test("localização por GPS usa latitude e longitude na ordem correta", async (t
     "Rua A, Barueri",
   );
 });
-test("a interface recebe a identificação da API 2.2", async () => {
-  assert.equal((await call({ op: "info" })).apiVersion, "2.2.0");
+test("a interface recebe a identificação da API 3.0", async () => {
+  assert.equal((await call({ op: "info" })).apiVersion, "3.0.0");
 });
 
 test("falha no GPS não bloqueia info, orçamento nem agendamento", async (t) => {
@@ -296,4 +296,124 @@ test("reserva vencida é recusada pelo servidor", async () => {
     (await call({ now: false, date: "2020-01-01T15:00:00Z" })).error,
     /futuro/,
   );
+});
+test("aviso de Pix usa o hash do pedido e não marca pagamento", async (t) => {
+  const base = globalThis.fetch;
+  let args;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    if (new URL(url).pathname.endsWith("report_pix")) {
+      args = JSON.parse(opts.body);
+      return js("driver");
+    }
+    return base(url, opts);
+  });
+  assert.equal((await call({ op: "reportPix", amount: 35 })).ok, true);
+  assert.deepEqual(Object.keys(args).sort(), ["p_amount", "p_hash"]);
+  assert.notEqual(args.p_hash, order.token);
+  assert.equal(args.p_amount, 35);
+});
+test("aceite revalida o GPS sem consultar roteamento novamente", async (t) => {
+  const base = globalThis.fetch;
+  let updated = false,
+    routeCalled = false;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("user")) return js({ id: "owner" });
+    if (u.pathname.endsWith("drivers"))
+      return js({ id: "d", status: "available", user_id: "owner" });
+    if (u.pathname.endsWith("rides")) {
+      if (opts.method === "PATCH") {
+        updated = true;
+        return js([]);
+      }
+      return js({
+        id: "r",
+        queued: false,
+        gps_checked_at: new Date().toISOString(),
+      });
+    }
+    if (u.hostname === "api.heigit.org") routeCalled = true;
+    return base(url, opts);
+  });
+  const result = await handler(
+    new Request("https://example.org", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer fake",
+      },
+      body: JSON.stringify({ op: "refresh", id: "r" }),
+    }),
+    { ip: "127.0.0.1" },
+  );
+  assert.equal((await result.json()).ok, true);
+  assert.ok(updated);
+  assert.equal(routeCalled, false);
+});
+
+test("passageiro vê o trajeto até o embarque e depois até o destino", async (t) => {
+  const base = globalThis.fetch;
+  let pair,
+    stale = false;
+  const ride = {
+    id: "1",
+    driver_id: "d",
+    status: "pending",
+    queued: false,
+    origin_lng: -46.87,
+    origin_lat: -23.52,
+    destination_lng: -46.9,
+    destination_lat: -23.6,
+  };
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("rides")) return js([ride]);
+    if (u.pathname.endsWith("driver_locations") && stale)
+      return js([
+        {
+          latitude: -23.5,
+          longitude: -46.8,
+          accuracy_m: 5,
+          updated_at: new Date(Date.now() - 50000).toISOString(),
+        },
+      ]);
+    if (u.pathname.endsWith("geojson"))
+      pair = JSON.parse(opts.body).coordinates;
+    return base(url, opts);
+  });
+  const info = () => call({ op: "track" });
+  const path = () => call({ op: "trackPath" });
+  assert.equal((await info()).position, undefined);
+  await path();
+  assert.deepEqual(pair, [
+    [-46.87, -23.52],
+    [-46.9, -23.6],
+  ]);
+  ride.status = "on_the_way";
+  assert.deepEqual((await info()).position, [-46.8, -23.5]);
+  await path();
+  assert.deepEqual(pair, [
+    [-46.8, -23.5],
+    [-46.87, -23.52],
+  ]);
+  ride.status = "in_progress";
+  await path();
+  assert.deepEqual(pair, [
+    [-46.8, -23.5],
+    [-46.9, -23.6],
+  ]);
+  stale = true;
+  assert.equal((await info()).position, undefined);
+  assert.equal((await path()).path, null);
+  stale = false;
+  ride.status = "completed";
+  assert.equal((await info()).position, undefined);
+  assert.equal((await path()).path, null);
+  ride.status = "accepted";
+  ride.queued = true;
+  assert.equal((await info()).position, undefined);
+});
+test("trajeto do passageiro exige link válido", async () => {
+  assert.ok((await call({ op: "trackPath", token: "inválido" })).error);
+  assert.match((await call({ op: "trackPath" })).error, /Link/);
 });

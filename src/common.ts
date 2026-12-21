@@ -53,6 +53,7 @@ export async function api(x, token = "", signal?: AbortSignal) {
       ...(token ? { Authorization: "Bearer " + token } : {}),
     },
     body: JSON.stringify(x),
+    keepalive: x.op === "notify",
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(12000)])
       : AbortSignal.timeout(18000),

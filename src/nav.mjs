@@ -29,12 +29,13 @@ export function progress(p, r) {
       fraction = t;
     }
   }
-  const next = r.steps?.find((s) => s.way_points[0] > index) || r.steps?.at(-1);
+  const next =
+    r.steps?.find((s) => s.way_points?.[0] > index) || r.steps?.at(-1);
   for (let i = index + 1; i < r.path.length; i++) {
     const d =
       dist(r.path[i - 1], r.path[i]) * (i === index + 1 ? 1 - fraction : 1);
     remaining += d;
-    if (next && i <= next.way_points[0]) along += d;
+    if (next && i <= next.way_points?.[0]) along += d;
   }
   return {
     delta,

@@ -1,5 +1,9 @@
+import Offer from "./Offer";
+import { VerifyPix } from "./Pix";
+import { waze, needsPix, point } from "./trip.mjs";
+import { chime, unlock } from "./alerts";
 import { useState, useRef, useEffect } from "react";
-import { Navigation, Volume2, VolumeX, LocateFixed, Bell } from "lucide-react";
+import { Navigation } from "lucide-react";
 import MapView from "./Map";
 import {
   api,
@@ -31,15 +35,19 @@ export default function Cockpit({
   select,
   visible,
   sendGPS,
+  error,
 }) {
   const [clock, tick] = useState(Date.now()),
     [pos, locate] = useState<any>(),
     [route, set] = useState<any>(),
     [note, msg] = useState(""),
     [sound, enable] = useState(false),
+    [follow, center] = useState(false),
+    [resume, wake] = useState(0),
+    [ringing, ringMode] = useState(true),
     [retry, again] = useState(0),
     [fix, report] = useState("");
-  const audio = useRef<any>(null),
+  const attempts = useRef(0),
     last = useRef(0),
     bad = useRef(0),
     lastVoice = useRef(""),
@@ -61,17 +69,14 @@ export default function Cockpit({
     .filter((r) => r.status === "accepted" && r.ride_type === "scheduled")
     .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at))[0];
   const k = active?.status === "in_progress" ? "destination" : "origin";
-  const end =
-    active && active[k + "_lat"] != null
-      ? [active[k + "_lng"], active[k + "_lat"]]
-      : null;
-  const id = active?.id + k;
+  const end = point(active, k);
+  const id = active?.id + k + JSON.stringify(end);
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    if (s.d.status === "offline") {
+    if (s.d.status === "offline" && !active) {
       locate(null);
       return;
     }
@@ -106,40 +111,39 @@ export default function Cockpit({
       live = false;
       navigator.geolocation.clearWatch(watch);
     };
-  }, [s.d.status]);
+  }, [s.d.status, active?.id, resume]);
   useEffect(() => {
     if (!offer) return;
     const ring = () => {
-      try {
-        navigator.vibrate?.([350, 150, 350]);
-        const c = audio.current;
-        if (c && sound) {
-          const o = c.createOscillator(),
-            g = c.createGain();
-          g.gain.value = 0.09;
-          o.frequency.value = 740;
-          o.connect(g);
-          g.connect(c.destination);
-          o.start();
-          o.stop(c.currentTime + 0.35);
-        }
-      } catch {}
+      if (!expired(offer) && ringing) chime();
     };
     ring();
-    const t = setInterval(ring, 6000);
+    const t = setInterval(ring, 4000);
     return () => {
       clearInterval(t);
       navigator.vibrate?.(0);
     };
-  }, [offer?.id, sound]);
+  }, [offer?.id, ringing]);
   useEffect(() => {
-    const retryOnline = () => again((v) => v + 1);
-    window.addEventListener("online", retryOnline);
-    return () => window.removeEventListener("online", retryOnline);
+    const restore = () => {
+      if (!document.hidden) {
+        attempts.current = 0;
+        wake((x) => x + 1);
+        again((v) => v + 1);
+      }
+    };
+    window.addEventListener("online", restore);
+    document.addEventListener("visibilitychange", restore);
+    return () => {
+      window.removeEventListener("online", restore);
+      document.removeEventListener("visibilitychange", restore);
+    };
   }, []);
   const fresh = pos && clock - pos.time < 30000;
   useEffect(() => {
     set(null);
+    center(false);
+    attempts.current = 0;
     msg("");
     bad.current = 0;
     last.current = 0;
@@ -150,6 +154,7 @@ export default function Cockpit({
   useEffect(() => {
     if (!fresh || !end || active?.status === "arrived") return;
     let live = true;
+    let retryTimer: number | undefined;
     last.current = Date.now();
     msg("Calculando percurso…");
     db.auth
@@ -160,20 +165,32 @@ export default function Cockpit({
       .then((v) => {
         if (live) {
           set({ ...v, id });
+          attempts.current = 0;
           msg("");
           bad.current = 0;
           lastVoice.current = "";
         }
       })
       .catch((e) => {
-        if (live) msg("Rota não atualizada. " + e.message);
+        if (!live) return;
+        if (++attempts.current <= 2) {
+          msg("Atualizando o trajeto…");
+          retryTimer = window.setTimeout(
+            () => again((v) => v + 1),
+            attempts.current * 5000,
+          );
+        } else msg("Sem rota atualizada. Confira o ponto ou use o Waze.");
       });
     return () => {
       live = false;
+      window.clearTimeout(retryTimer);
     };
   }, [id, retry, !!fresh, active?.status === "arrived"]);
   const path = route?.id === id ? route?.path : null;
-  const step = path && pos ? progress(pos.p, route) : null;
+  const step =
+    path && fresh && active?.status !== "arrived"
+      ? progress(pos.p, route)
+      : null;
   useEffect(() => {
     if (!step || !fresh || active?.status === "arrived") return;
     if (offRoute(step.delta, pos.accuracy)) {
@@ -204,62 +221,38 @@ export default function Cockpit({
   return (
     <>
       {offer && (
-        <div className="offer" role="alert">
-          <b>
-            Nova corrida ·{" "}
-            {Math.max(
-              0,
-              Math.ceil(
-                ((Date.parse(offer.offer_until) ||
-                  Date.parse(offer.created_at) + 60000) -
-                  serverTime()) /
-                  1000,
-              ),
-            )}{" "}
-            s
-          </b>
-          <h3>
-            {offer.origin_address} → {offer.destination_address}
-          </h3>
-          <p>
-            {cash(offer.estimated_price)} · {offer.pickup_minutes} min até o
-            embarque {offer.queued ? "após a viagem atual" : ""}
-          </p>
-          <button
-            disabled={busy}
-            onClick={() => run(() => act(offer, "accept"))}
-          >
-            Aceitar
-          </button>{" "}
-          <button
-            disabled={busy}
-            className="outline"
-            onClick={() => run(() => act(offer, "reject"))}
-          >
-            Recusar
-          </button>
-        </div>
+        <Offer key={offer.id} r={offer} {...{ act, run, busy, error }} />
       )}
       <div hidden={!visible}>
-        <div className="dashline">
-          <button
-            className="outline"
-            onClick={() => {
-              if (!sound) {
-                try {
-                  audio.current ??= new AudioContext();
-                  audio.current.resume();
-                } catch {}
-                voice("Voz ativada");
-              } else window.speechSynthesis?.cancel();
-              enable(!sound);
-            }}
-          >
-            {sound ? <Volume2 /> : <VolumeX />}{" "}
-            {sound ? "Silenciar" : "Ativar voz e som"}
-          </button>
-          <Push />
-        </div>
+        {!active && (
+          <div className="dashline">
+            <Push />
+            <button
+              className="outline"
+              onClick={() => {
+                unlock();
+                ringMode(true);
+                chime();
+              }}
+            >
+              Testar som e vibração
+            </button>
+          </div>
+        )}
+        {active && (
+          <div className="activeRide">
+            <small>
+              {status(active)} · {active.customer_name}
+            </small>
+            <h3>{active[k + "_address"]}</h3>
+            {active.status !== "arrived" && (
+              <a className="btn waze" href={waze(active, k)}>
+                <Navigation /> Waze · {k === "origin" ? "Embarque" : "Destino"}
+              </a>
+            )}
+            <VerifyPix r={active} {...{ act, run, busy }} />
+          </div>
+        )}
         {active && (
           <div className="maneuver">
             <Navigation />
@@ -267,21 +260,26 @@ export default function Cockpit({
               {!fresh
                 ? "Aguardando GPS"
                 : !end
-                  ? "Embarque sem coordenadas • confirme o endereço"
+                  ? "Confirme o endereço no Waze"
                   : active.status === "arrived"
                     ? "Aguardando passageiro"
                     : note ||
                       (step?.next
                         ? metres(step.along) + " · " + step.next.instruction
-                        : "Aguardando rota")}
+                        : path
+                          ? "Siga o traçado no mapa"
+                          : "Aguardando rota")}
             </span>
           </div>
         )}
         <MapView
-          x={{ a: null, b: end }}
+          x={{
+            a: k === "origin" ? end : null,
+            b: k === "destination" ? end : null,
+          }}
           path={path}
-          driver={pos?.p}
-          follow={!!pos}
+          driver={fresh ? pos.p : null}
+          follow={follow && !!fresh}
           mark={null}
         />
         <small>
@@ -295,10 +293,6 @@ export default function Cockpit({
         </p>
         {active && (
           <article>
-            <em>
-              {status(active)} · {active.customer_name}
-            </em>
-            <h3>{active[k + "_address"]}</h3>
             {step && (
               <p>
                 {metres(step.remaining)} · {Math.ceil(step.seconds / 60)} min
@@ -306,7 +300,9 @@ export default function Cockpit({
               </p>
             )}
             <button
-              disabled={busy}
+              disabled={
+                busy || (active.status === "arrived" && needsPix(active))
+              }
               onClick={() =>
                 run(() =>
                   act(
@@ -325,15 +321,37 @@ export default function Cockpit({
                 {
                   accepted: "Ir ao embarque",
                   on_the_way: "Cheguei",
-                  arrived: "Iniciar viagem",
+                  arrived: needsPix(active)
+                    ? "Aguardando Pix"
+                    : "Iniciar viagem",
                   in_progress: "Finalizar",
                 }[active.status]
               }
             </button>
-            {end && (
-              <button className="outline" onClick={() => again((v) => v + 1)}>
-                Recalcular
+            {active.status !== "in_progress" && (
+              <button
+                className="outline"
+                disabled={busy}
+                onClick={() => run(() => act(active, "cancel"))}
+              >
+                Cancelar
               </button>
+            )}
+            {end && active.status !== "arrived" && (
+              <>
+                <button className="outline" onClick={() => center(!follow)}>
+                  {follow ? "Ver rota" : "Centralizar"}
+                </button>
+                <button
+                  className="outline"
+                  onClick={() => {
+                    attempts.current = 0;
+                    again((v) => v + 1);
+                  }}
+                >
+                  Recalcular
+                </button>
+              </>
             )}
           </article>
         )}
@@ -343,24 +361,51 @@ export default function Cockpit({
             Reserva • {when(future.scheduled_at)}
           </button>
         )}
-        <label className="row">
-          <input
-            type="checkbox"
-            checked={s.d.accept_next}
-            disabled={busy}
-            onChange={(e) =>
-              run(() =>
-                query(
-                  db
-                    .from("drivers")
-                    .update({ accept_next: e.target.checked })
-                    .eq("id", s.d.id),
-                ),
-              )
-            }
-          />{" "}
-          Aceitar próxima corrida durante a viagem
-        </label>
+        <details className="prefs">
+          <summary>Som, voz e fila</summary>
+          {active && <Push />}
+          <button
+            className="outline"
+            onClick={() => {
+              unlock();
+              if (!sound) voice("Voz ativada");
+              else window.speechSynthesis?.cancel();
+              enable(!sound);
+            }}
+          >
+            {sound ? "Desativar voz" : "Ativar voz do mapa"}
+          </button>
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={ringing}
+              onChange={(e) => {
+                unlock();
+                ringMode(e.target.checked);
+                if (e.target.checked) chime();
+              }}
+            />
+            Som e vibração de novas corridas
+          </label>
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={s.d.accept_next}
+              disabled={busy}
+              onChange={(e) =>
+                run(() =>
+                  query(
+                    db
+                      .from("drivers")
+                      .update({ accept_next: e.target.checked })
+                      .eq("id", s.d.id),
+                  ),
+                )
+              }
+            />{" "}
+            Aceitar próxima corrida durante a viagem
+          </label>
+        </details>
       </div>
     </>
   );

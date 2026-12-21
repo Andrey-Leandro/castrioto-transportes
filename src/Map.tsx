@@ -51,13 +51,17 @@ export default function MapView({
           icon: L.divIcon({
             className: "pin pin" + i,
             iconSize: [30, 30],
-            html: ["A", "B", "➤"][i],
+            html: [
+              "A",
+              "B",
+              '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 16v-5l2-1 2-5h10l2 5 2 1v5H3ZM5 10h14M6 16v3m12-3v3M6 13h2m8 0h2"/></svg>',
+            ][i],
           }),
         }).addTo(l);
     });
     if (follow && driver) m.setView(swap(driver), 17, { animate: false });
     else if (pts.length)
-      m.fitBounds(path?.length ? path.map(swap) : pts, {
+      m.fitBounds(path?.length ? [...path.map(swap), ...pts] : pts, {
         padding: [42, 42],
         maxZoom: 16,
         animate: false,

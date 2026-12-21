@@ -34,28 +34,43 @@ export async function ors(path, body) {
 }
 export async function route(points, guide = false) {
   check(points.every(coords), "Confirme os dois pontos.");
-  let r = (
-    await ors("openrouteservice/v2/directions/driving-car/geojson", {
-      coordinates: points,
-      preference: "fastest",
-      instructions: guide,
-      ...(guide ? { language: "pt-br" } : {}),
-      radiuses: points.map(() => 350),
-    })
-  ).features[0];
-  check(
-    Number.isFinite(r?.properties?.summary?.distance) &&
-      Number.isFinite(r?.properties?.summary?.duration) &&
-      r?.geometry?.coordinates?.length >= 2 &&
-      r.geometry.coordinates.every(coords),
-    "Trajeto não encontrado. Confira os pontos no mapa.",
-  );
-  return {
-    km: r.properties.summary.distance / 1000,
-    min: Math.ceil(r.properties.summary.duration / 60),
-    path: r.geometry.coordinates,
-    steps: r.properties.segments?.flatMap((s) => s.steps || []) || [],
+  const endpoint = "openrouteservice/v2/directions/driving-car/geojson";
+  const body = {
+    coordinates: points,
+    preference: "fastest",
+    radiuses: points.map(() => 350),
   };
+  async function fetchRoute(guided) {
+    const { features } = await ors(endpoint, {
+      ...body,
+      instructions: guided,
+      ...(guided ? { language: "pt-br" } : {}),
+    });
+    const r = features[0];
+    const path = r?.geometry?.coordinates?.map?.((p) => p?.slice?.(0, 2));
+    const summary = r?.properties?.summary;
+    check(
+      Number.isFinite(summary?.distance) &&
+        Number.isFinite(summary?.duration) &&
+        path?.length >= 2 &&
+        path.every(coords),
+      "Trajeto não encontrado. Confira os pontos no mapa.",
+    );
+    return {
+      km: summary.distance / 1000,
+      min: Math.ceil(summary.duration / 60),
+      path,
+      steps: r.properties.segments?.flatMap((s) => s.steps || []) || [],
+    };
+  }
+  if (guide) {
+    try {
+      return await fetchRoute(true);
+    } catch (e) {
+      if (/limite|autorização|configuração/.test(e.message)) throw e;
+    }
+  }
+  return fetchRoute(false);
 }
 const norm = (s) =>
   String(s)

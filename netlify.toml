@@ -17,3 +17,8 @@ Content-Security-Policy = "default-src 'self'; img-src 'self' data: blob: https:
 
 [functions."agenda"]
 schedule = "* * * * *"
+
+[[headers]]
+for = "/sw.js"
+[headers.values]
+Cache-Control = "no-cache"

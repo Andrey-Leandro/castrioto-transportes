@@ -1,7 +1,9 @@
+import Journey from "./Journey";
 import Order from "./Order";
-import Push from "./Push";
+
 import "./style.css";
 import "./mobility.css";
+import "./v3.css";
 import {
   Component,
   useState as state,
@@ -41,8 +43,7 @@ import {
   gps,
 } from "./common";
 import { services, price } from "../netlify/lib/rules.mjs";
-const Admin = lazy(() => import("./Admin")),
-  MapView = lazy(() => import("./Map"));
+const Admin = lazy(() => import("./Admin"));
 function Logo() {
   return (
     <a className="brand" href="#inicio">
@@ -82,7 +83,7 @@ function App() {
         const v = await api({ op: full ? "info" : "available" });
         if (!live) return;
         if (full) {
-          if (v.apiVersion !== "2.2.0") throw Error("versao");
+          if (v.apiVersion !== "3.0.0") throw Error("versao");
           if (
             !v.driver ||
             !Array.isArray(v.fares) ||
@@ -160,154 +161,184 @@ function App() {
     e.preventDefault();
     location.hash = "pedir";
   };
+  const home = !["#tarifas", "#sobre", "#servicos"].includes(page);
   const [addr, setAddr] = state({ from: "", to: "" });
-  effect(() => {
-    if (["#tarifas", "#sobre"].includes(page))
-      document.getElementById(page.slice(1))?.scrollIntoView();
-  }, [page]);
+
   return (
     <>
       <header>
         <nav className="wrap">
           <Logo />
-          <div className="links">
-            <a href="#inicio">Início</a>
-            <a href="#tarifas">Tarifas</a>
-            <a href="#sobre">Motorista</a>
-          </div>
-          <a className="btn outline" href="#acompanhar">
-            <Route /> Acompanhar
-          </a>
+          {page === "#motorista" ? (
+            <a className="btn outline" href="#inicio">
+              Passageiro
+            </a>
+          ) : (
+            <>
+              <div className="links">
+                <a href="#inicio">Início</a>
+                <a href="#tarifas">Tarifas</a>
+                <a href="#sobre">Motorista</a>
+              </div>
+              {page.startsWith("#acompanhar") || !home ? (
+                <a className="btn outline" href="#inicio">
+                  <ChevronLeft /> Início
+                </a>
+              ) : (
+                <a className="btn outline" href="#acompanhar">
+                  <Route /> Acompanhar
+                </a>
+              )}
+            </>
+          )}
         </nav>
       </header>
       <Suspense fallback={<main>Carregando…</main>}>
         {page === "#motorista" ? (
           <Admin />
         ) : page.startsWith("#acompanhar") ? (
-          <Track key={page} page={page} wa={wa} />
+          <Track key={page} page={page} wa={wa} driver={info.driver} />
         ) : (
           <>
-            <Order
-              key={JSON.stringify(addr)}
-              {...{ addr, info, online, connected, wa, connectionError }}
-              reconnect={() => {
-                report("");
-                retry(attempt + 1);
-              }}
-            />
-            <section className="wrap block">
-              <h2>Como você quer viajar?</h2>
-              <div className="cards">
-                {[Route, Plane, CalendarDays].map((Icon, i) => (
-                  <a
-                    key={i}
-                    className="tile"
-                    href="#pedir"
-                    onClick={() =>
-                      setAddr({
-                        from: "",
-                        to: "",
-                        service: ["Corrida", "Corrida", "Meia diária"][i],
-                      } as any)
-                    }
-                  >
-                    <Icon />
-                    <ArrowUpRight className="corner" />
-                    <h3>
-                      {["Corridas urbanas", "Aeroportos", "Por período"][i]}
-                    </h3>
-                    <span>
-                      {
-                        [
-                          "Alphaville e região",
-                          "Guarulhos, Congonhas e Viracopos",
-                          "Meia diária ou diária completa",
-                        ][i]
+            <div hidden={!home}>
+              <Order
+                key={JSON.stringify(addr)}
+                {...{ addr, info, online, connected, wa, connectionError }}
+                reconnect={() => {
+                  report("");
+                  retry(attempt + 1);
+                }}
+              />
+            </div>
+            {page === "#servicos" && (
+              <section className="wrap block">
+                <h2>Como você quer viajar?</h2>
+                <div className="cards">
+                  {[Route, Plane, CalendarDays].map((Icon, i) => (
+                    <a
+                      key={i}
+                      className="tile"
+                      href="#pedir"
+                      onClick={() =>
+                        setAddr({
+                          from: "",
+                          to: "",
+                          service: ["Corrida", "Corrida", "Meia diária"][i],
+                        } as any)
                       }
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </section>
-            <section className="wrap block" id="tarifas">
-              <h2>Tarifas de Alphaville</h2>
-              <p>
-                Para outras origens, consulte Mateus. Viagens por km consideram
-                ida e volta a {cash(info.settings.pricing.price_per_km)}/km,
-                mais pedágios.
-              </p>
-              {connected ? (
-                <>
-                  <input
-                    placeholder="Pesquisar destino"
-                    aria-label="Pesquisar destino"
-                    onChange={(e) => search(e.target.value)}
-                  />
-                  <div className="fares">
-                    {list.slice(0, all ? Infinity : 6).map((f) => (
-                      <a
-                        key={f.id}
-                        href="#pedir"
-                        onClick={() =>
-                          setAddr({
-                            from: "Alphaville, ",
-                            to: f.destination,
-                            fare: f.id,
-                            alpha: true,
-                          } as any)
+                    >
+                      <Icon />
+                      <ArrowUpRight className="corner" />
+                      <h3>
+                        {["Corridas urbanas", "Aeroportos", "Por período"][i]}
+                      </h3>
+                      <span>
+                        {
+                          [
+                            "Alphaville e região",
+                            "Guarulhos, Congonhas e Viracopos",
+                            "Meia diária ou diária completa",
+                          ][i]
                         }
-                      >
-                        {f.destination}
-                        <b>{cash(f.price)} ↗</b>
-                      </a>
-                    ))}
-                  </div>
-                  {!list.length && (
-                    <p>Solicite um orçamento para esse destino.</p>
-                  )}
-                  {list.length > 6 && (
-                    <button className="outline" onClick={() => expand(!all)}>
-                      {all ? "Ver menos" : "Ver todos (" + list.length + ")"}
-                    </button>
-                  )}
-                </>
-              ) : (
-                <a className="btn" href={wa}>
-                  Consultar tarifas
-                </a>
-              )}
-            </section>
-            <section className="wrap block row profile city" id="sobre">
-              <img src={d.avatar_url || "/512.png"} alt="" />
-              <div>
-                <h2>{d.display_name}</h2>
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )}
+            {page === "#tarifas" && (
+              <section className="wrap block" id="tarifas">
+                <h2>Tarifas de Alphaville</h2>
                 <p>
-                  {d.bio || "Atendimento direto com seu motorista particular."}
+                  Para outras origens, consulte Mateus. Viagens por km
+                  consideram ida e volta a{" "}
+                  {cash(info.settings.pricing.price_per_km)}/km, mais pedágios.
                 </p>
-                <p>
-                  {d.vehicle_model} · {d.vehicle_year} · {d.vehicle_color}
-                </p>
-                <a className="btn outline" href={wa}>
-                  <MessageCircle /> Conversar no WhatsApp
-                </a>
-              </div>
-            </section>
+                {connected ? (
+                  <>
+                    <input
+                      placeholder="Pesquisar destino"
+                      aria-label="Pesquisar destino"
+                      onChange={(e) => search(e.target.value)}
+                    />
+                    <div className="fares">
+                      {list.slice(0, all ? Infinity : 6).map((f) => (
+                        <a
+                          key={f.id}
+                          href="#pedir"
+                          onClick={() =>
+                            setAddr({
+                              from: "Alphaville, ",
+                              to: f.destination,
+                              fare: f.id,
+                              alpha: true,
+                            } as any)
+                          }
+                        >
+                          {f.destination}
+                          <b>{cash(f.price)} ↗</b>
+                        </a>
+                      ))}
+                    </div>
+                    {!list.length && (
+                      <p>Solicite um orçamento para esse destino.</p>
+                    )}
+                    {list.length > 6 && (
+                      <button className="outline" onClick={() => expand(!all)}>
+                        {all ? "Ver menos" : "Ver todos (" + list.length + ")"}
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <a className="btn" href={wa}>
+                    Consultar tarifas
+                  </a>
+                )}
+              </section>
+            )}
+            {page === "#sobre" && (
+              <section className="wrap block row profile city" id="sobre">
+                <img src={d.avatar_url || "/512.png"} alt="" />
+                <div>
+                  <h2>{d.display_name}</h2>
+                  <p>
+                    {d.bio ||
+                      "Atendimento direto com seu motorista particular."}
+                  </p>
+                  <p>
+                    {d.vehicle_model} · {d.vehicle_year} · {d.vehicle_color}
+                  </p>
+                  <a className="btn outline" href={wa}>
+                    <MessageCircle /> Conversar no WhatsApp
+                  </a>
+                </div>
+              </section>
+            )}
           </>
         )}
       </Suspense>
-      <footer className="wrap">
-        <Logo />
-        <a href={"mailto:" + c.email}>{c.email}</a>
-        <a href={wa}>+{c.whatsapp}</a>
-        <span>CNPJ {c.cnpj || "62.038.770/0001-80"}</span>
-        <a href="#motorista">
-          <UserRound /> Área do motorista
-        </a>
-      </footer>
+      {page === "#sobre" ? (
+        <footer className="wrap">
+          <Logo />
+          <a href={"mailto:" + c.email}>{c.email}</a>
+          <a href={wa}>+{c.whatsapp}</a>
+          <span>CNPJ {c.cnpj || "62.038.770/0001-80"}</span>
+          <a href="#motorista">
+            <UserRound /> Área do motorista
+          </a>
+        </footer>
+      ) : home && !page.startsWith("#acompanhar") && page !== "#motorista" ? (
+        <div className="quick">
+          <a href="#tarifas">Tarifas</a>
+          <a href="#servicos">Serviços</a>
+          <a href="#sobre">Sobre</a>
+          <a href="#motorista">Motorista</a>
+        </div>
+      ) : null}
     </>
   );
 }
-function Track({ page, wa }) {
+function Track({ page, wa, driver }) {
   const token =
     page.split("/")[1] ||
     (() => {
@@ -323,8 +354,11 @@ function Track({ page, wa }) {
     if (!token) return;
     let live = true;
     let done = false;
-    const load = () =>
-      api({ op: "track", token })
+    let loading = false;
+    const load = () => {
+      if (loading) return;
+      loading = true;
+      return api({ op: "track", token })
         .then((v) => {
           if (live) {
             done =
@@ -336,104 +370,41 @@ function Track({ page, wa }) {
             msg("");
           }
         })
-        .catch((e) => msg(e.message));
+        .catch((e) => {
+          if (live) msg(e.message);
+        })
+        .finally(() => {
+          loading = false;
+        });
+    };
     load();
+    const resume = () => {
+      if (!document.hidden && !done) load();
+    };
+    document.addEventListener("visibilitychange", resume);
     const t = setInterval(() => {
       if (!done && !document.hidden) load();
     }, 5000);
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", resume);
       clearInterval(t);
     };
   }, [token]);
+  if (r)
+    return (
+      <main className="tracking">
+        <Journey {...{ r, token, wa, driver, err }} />
+      </main>
+    );
   return (
     <main>
       <h2>Acompanhar corrida</h2>
-      {err && <p role="alert">{err}</p>}
-      {r ? (
-        <article>
-          <em>
-            {r.queued && r.status === "accepted"
-              ? "Mateus está finalizando outra corrida"
-              : status(r)}
-          </em>
-          {r.wait && <p>Espera estimada de {r.wait} min.</p>}
-          {r.status === "pending" && r.ride_type === "immediate" && (
-            <p>
-              {Math.max(
-                0,
-                Math.ceil((Date.parse(r.offer_until) - r.server) / 1000) || 0,
-              )}{" "}
-              s para resposta
-            </p>
-          )}
-          {["on_the_way", "arrived", "in_progress"].includes(r.status) && (
-            <>
-              {r.position ? (
-                <MapView
-                  x={{
-                    a:
-                      r.status !== "in_progress" && r.origin_lat != null
-                        ? [r.origin_lng, r.origin_lat]
-                        : null,
-                    b:
-                      r.status === "in_progress" && r.destination_lat != null
-                        ? [r.destination_lng, r.destination_lat]
-                        : null,
-                  }}
-                  path={null}
-                  mark={null}
-                  driver={r.position}
-                />
-              ) : (
-                <p>Aguardando GPS atualizado.</p>
-              )}
-              {Date.parse(r.eta_at) > Date.now() && r.status !== "arrived" && (
-                <p>Chegada estimada às {when(r.eta_at)}</p>
-              )}
-            </>
-          )}
-          <div>
-            <Push token={token} />
-          </div>
-          <h3>
-            {r.service} · {r.scheduled_at ? when(r.scheduled_at) : "Imediata"}
-          </h3>
-          <p>
-            {r.final_price != null ? "Valor definido" : "Estimativa"} ·{" "}
-            {cash(r.final_price ?? r.estimated_price)}{" "}
-            {r.payment_status === "paid" ? " · Pago" : ""}
-          </p>
-          {r.rejection_reason}
-          <p>Guarde o link privado para consultar este pedido.</p>
-          <button
-            onClick={() =>
-              navigator.clipboard
-                .writeText(location.origin + "/#acompanhar/" + token)
-                .then(() => msg("Link copiado."))
-                .catch(() => msg("Copie o endereço desta página."))
-            }
-          >
-            Copiar link
-          </button>{" "}
-          <a
-            className="btn outline"
-            href={
-              wa +
-              "?text=" +
-              encodeURIComponent(
-                "Olá, Mateus! Sobre o pedido " + r.id.slice(0, 8),
-              )
-            }
-          >
-            WhatsApp
-          </a>
-        </article>
+      {err ? (
+        <p role="alert">{err}</p>
       ) : (
         <p>
-          {token
-            ? "Consultando pedido…"
-            : "Abra o link privado do seu pedido ou solicite uma corrida."}
+          {token ? "Consultando pedido…" : "Abra o link privado do seu pedido."}
         </p>
       )}
       <form

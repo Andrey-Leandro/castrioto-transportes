@@ -1,0 +1,600 @@
+/* Castrioto 3.0 */
+:root {
+  --aqua: #48e4ee;
+  --thin: 1px solid #253545;
+}
+button,
+.btn {
+  touch-action: manipulation;
+}
+summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #b9d3de;
+  padding: 13px 0;
+  font-size: 14px;
+}
+.booking .panel {
+  background: #101923;
+  padding: 22px;
+}
+.panel .addressLine {
+  border-radius: 14px;
+  background: #09121b;
+}
+.panel .address {
+  margin: 10px 0;
+}
+.panel .textBtn {
+  font-size: 12px;
+  padding: 4px 0;
+  color: #a6dbe2;
+}
+.panel h1 {
+  font-size: clamp(25px, 5vw, 31px);
+  margin-bottom: 16px;
+}
+.panel .summary {
+  margin: 10px 0;
+  padding: 14px;
+  background: #0b2730;
+  border-radius: 12px;
+}
+.prefs {
+  margin: 8px 0;
+  border-top: var(--thin);
+}
+.prefs[open] {
+  padding-bottom: 10px;
+}
+.pixHint,
+.verify,
+.pix {
+  background: #0c2932;
+  border: 1px solid #21505b;
+  border-radius: 16px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.pixHint {
+  font-size: 14px;
+}
+.pix h2 {
+  font-size: 30px;
+  margin: 8px 0;
+}
+.pix .qr {
+  display: block;
+  width: min(100%, 280px);
+  height: auto;
+  margin: auto;
+  border-radius: 6px;
+}
+.pix button,
+.verify button,
+.activeRide .waze {
+  width: 100%;
+  margin: 6px 0;
+}
+.paid {
+  color: #90edbf;
+  font-weight: 700;
+}
+.driverTabs {
+  display: grid;
+  grid-template-columns: 1fr 1.24fr 1fr 1fr;
+  gap: 6px;
+  margin: 14px 0;
+}
+.driverTabs button,
+.driverTabs select {
+  margin: 0;
+  min-height: 44px;
+  padding: 7px;
+  font-size: 13px;
+  text-align: center;
+}
+.driverTabs select {
+  background: #111c28;
+  cursor: pointer;
+}
+.dashline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+.pushBox small {
+  max-width: 42ch;
+  display: block;
+  line-height: 1.5;
+}
+.activeRide {
+  margin: 16px 0;
+}
+.activeRide h3 {
+  font-size: 18px;
+  margin: 6px 0 10px;
+  letter-spacing: -0.3px;
+}
+.activeRide small {
+  margin: 0;
+}
+.activeRide .waze {
+  background: #50e5f3;
+  font-size: 17px;
+}
+.admin .maneuver {
+  font-size: 16px;
+  align-items: center;
+  padding: 12px;
+}
+.admin .maneuver svg {
+  flex-shrink: 0;
+}
+.admin .mapbox {
+  height: clamp(224px, 38dvh, 480px);
+}
+.rideDialog {
+  background: #0a131c;
+  color: #fff;
+  padding: 0;
+  border: var(--thin);
+  width: min(100vw, 510px);
+  max-width: 100%;
+  height: min(94dvh, 900px);
+  max-height: 100dvh;
+  border-radius: 24px;
+  overflow: hidden;
+}
+.rideDialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.rideDialog::backdrop {
+  background: #000b;
+  backdrop-filter: blur(4px);
+}
+body:has(.rideDialog[open]) {
+  overflow: hidden;
+}
+.admin .rideDialog .mapbox {
+  flex: 1 1 40%;
+  min-height: 15%;
+  height: auto;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+}
+.sheet {
+  background: #0c1620;
+  position: relative;
+  z-index: 1;
+  border-radius: 24px 24px 0 0;
+  margin-top: -16px;
+  padding: 12px 22px 0;
+  overflow-y: auto;
+  flex: 0 1 auto;
+  box-shadow: 0 -8px 30px #05080b66;
+}
+.sheet .row {
+  margin: 0 0 8px;
+}
+.caps {
+  font-size: 12px;
+  letter-spacing: 1.25px;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: #91c5d4;
+}
+.seconds {
+  font: 700 18px "Sora Variable";
+  color: var(--aqua);
+  font-variant-numeric: tabular-nums;
+}
+.countdown {
+  height: 4px;
+  background: #283545;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.countdown div {
+  height: 100%;
+  background: var(--aqua);
+  transition: width 1s linear;
+}
+.offerPrice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.offerPrice label,
+.offerPrice small,
+.stops small {
+  color: #a7baca;
+  font-size: 13px;
+  display: block;
+  margin: 4px 0;
+}
+.offerPrice label {
+  margin: 14px 0;
+}
+.offerPrice span {
+  display: flex;
+  align-items: center;
+  font: 700 clamp(24px, 6vw, 32px) "Sora Variable";
+  color: white;
+  gap: 8px;
+}
+.offerPrice input {
+  font: inherit;
+  letter-spacing: -1px;
+  width: 6.6ch;
+  text-align: left;
+  background: transparent;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px dashed #47d3df;
+  margin: 0;
+}
+.offerPrice > div {
+  text-align: right;
+  flex: none;
+}
+.stops {
+  padding: 0 0 2px 26px;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.stops > div {
+  position: relative;
+  padding: 0 0 12px;
+}
+.stops > div:before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: -24px;
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  border-radius: 2px;
+}
+.stops > div:first-child:before {
+  background: var(--aqua);
+  border-radius: 50%;
+}
+.stops > div:first-child:after {
+  content: "";
+  position: absolute;
+  top: 21px;
+  bottom: -5px;
+  left: -20px;
+  width: 2px;
+  background: #385969;
+}
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1.9fr;
+  gap: 10px;
+  position: sticky;
+  bottom: 0;
+  background: #0c1620;
+  padding: 10px 0 max(16px, env(safe-area-inset-bottom));
+}
+.actions button {
+  margin: 0;
+  font-size: 17px;
+  min-height: 54px;
+  border-radius: 15px;
+}
+.actions button:not(.outline) {
+  background: var(--aqua);
+}
+@media (max-width: 580px) {
+  .rideDialog {
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .sheet {
+    padding: 14px 17px 0;
+  }
+  .booking .panel {
+    padding: 18px;
+  }
+  .admin h2 {
+    font-size: 20px;
+  }
+  .driverTabs {
+    gap: 4px;
+  }
+  .driverTabs button,
+  .driverTabs select {
+    padding: 4px;
+    font-size: 12px;
+  }
+  .dashline button {
+    font-size: 12px;
+    padding: 9px;
+  }
+  .admin .row {
+    flex-wrap: wrap;
+  }
+}
+main.tracking {
+  width: min(100%, 740px);
+  margin: 0 auto 40px;
+}
+.journey .mapbox {
+  height: clamp(250px, 45dvh, 520px);
+  border-radius: 0;
+}
+.tripSheet {
+  background: #101923;
+  border: var(--thin);
+  position: relative;
+  z-index: 1;
+  padding: 10px clamp(16px, 4vw, 30px) 24px;
+  margin-top: -10px;
+  border-radius: 23px 23px 0 0;
+}
+.tripSheet h2 {
+  font-size: clamp(22px, 5vw, 30px);
+  margin: 6px 0;
+  letter-spacing: -0.8px;
+}
+.handle {
+  width: 44px;
+  height: 4px;
+  border-radius: 10px;
+  background: #456070;
+  margin: auto;
+}
+.tripSheet .seconds {
+  white-space: nowrap;
+  flex: none;
+}
+.rideProgress {
+  display: flex;
+  gap: 5px;
+}
+.rideProgress span {
+  background: #334452;
+  flex: 1;
+  border-radius: 4px;
+  height: 4px;
+}
+.rideProgress .filled {
+  background: var(--aqua);
+}
+.tripSheet p {
+  color: #c2d2dc;
+  font-size: 14px;
+}
+.tripSheet .driverCard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: var(--thin);
+  padding: 12px 0;
+  margin-bottom: 14px;
+}
+.driverCard > img,
+.driverCard > svg {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #203644;
+}
+.driverCard > svg {
+  padding: 10px;
+  color: var(--aqua);
+}
+.driverCard .btn {
+  margin-left: auto;
+}
+.driverCard small {
+  margin: 4px 0;
+}
+.tripTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.tripTools button {
+  font-size: 13px;
+  padding: 10px;
+}
+.tripSheet .pix {
+  margin: 12px 0;
+}
+.pin2 {
+  display: grid;
+  place-items: center;
+  background: #0b1d2a;
+  color: white;
+  border: 2px solid var(--cyan);
+  box-shadow: 0 0 0 6px #23d9eb40;
+}
+@media (min-width: 900px) {
+  main.tracking {
+    width: min(94%, 1140px);
+    margin: 28px auto;
+  }
+  .journey {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 16px;
+  }
+  .journey .mapbox {
+    height: 75dvh;
+    position: sticky;
+    top: 20px;
+    border-radius: 20px;
+  }
+  .tripSheet {
+    margin: 0;
+    border-radius: 20px;
+  }
+}
+.quick {
+  width: min(100%, 1140px);
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-evenly;
+  border-top: 1px solid #21303d;
+  padding: 6px 0 max(10px, env(safe-area-inset-bottom));
+}
+.quick a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px;
+  color: #cadae6;
+  font-size: 13px;
+  font-weight: 700;
+}
+.quick a:hover {
+  color: var(--aqua);
+}
+.booking .panel {
+  background: #101923;
+}
+.booking .live {
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+.panel .addressLine {
+  padding: 13px;
+  gap: 12px;
+  border-color: transparent;
+}
+.panel .addressLine:focus-within {
+  border-color: var(--aqua);
+}
+.panel .addressLine input {
+  height: 25px;
+  outline: none;
+  text-overflow: ellipsis;
+}
+.panel .addressLine button {
+  font-size: 13px;
+  gap: 4px;
+  min-height: 42px;
+}
+.panel .addressLine button svg {
+  width: 17px;
+}
+.pointDot {
+  display: block;
+  flex: none;
+  background: white;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.dropoff .pointDot {
+  background: var(--aqua);
+  border-radius: 2px;
+}
+.panel .dropoff .addressLine {
+  background: #1b3040;
+}
+.panel .addressLine input::placeholder {
+  color: #d0dfe9;
+  opacity: 1;
+}
+.panel .dropoff input {
+  font-size: 18px;
+  font-weight: 750;
+}
+.panel .switch {
+  margin: 14px 0 4px;
+}
+.panel .switch .selected {
+  background: #23434f;
+  color: #83f4ff;
+}
+.panel .primary {
+  margin: 12px 0 0;
+  border-radius: 14px;
+  min-height: 55px;
+  font-size: 17px;
+}
+.panel .routeDetails {
+  border-bottom: var(--thin);
+}
+.panel .textBtn {
+  min-height: 32px;
+}
+.panel .address > .textBtn {
+  padding: 4px 0 1px;
+}
+.panel .address small {
+  margin: 6px 0;
+}
+.panel .address .suggest small {
+  margin: 2px 0;
+}
+.panel .duo {
+  align-items: flex-end;
+}
+.panel .duo label {
+  margin-top: 0;
+}
+.panel .duo select {
+  padding: 12px 7px;
+}
+@media (max-width: 800px) {
+  .booking .mapSide .mapbox {
+    height: clamp(168px, 32dvh, 420px);
+    min-height: 0;
+  }
+  .booking.choosing .mapSide .mapbox {
+    height: 54dvh;
+  }
+  .booking.stage1 .mapSide .mapbox {
+    height: 26dvh;
+  }
+  .booking.stage2 .mapSide {
+    display: none;
+  }
+  .booking .mapSide small {
+    font-size: 9px;
+    text-align: center;
+  }
+  .booking .panel {
+    border: 0;
+    border-radius: 21px 21px 0 0;
+    padding: 16px 20px 18px;
+  }
+  .booking .panel h1 {
+    margin: 5px 0 13px;
+    font-size: 28px;
+    letter-spacing: -1px;
+  }
+  .booking .panel .address {
+    margin: 7px 0;
+  }
+  .booking .panel .addressLine {
+    padding: 10px 12px;
+  }
+  .booking .panel .switch button {
+    min-height: 39px;
+  }
+  .booking .panel .summary {
+    margin: 8px 0 0;
+  }
+  .booking.stage0:has(.address input:focus):not(.choosing) .mapSide .mapbox {
+    height: 15dvh;
+  }
+  .booking .panel .address input {
+    scroll-margin-top: 80px;
+  }
+}

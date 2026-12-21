@@ -18,13 +18,12 @@ export function valid(sub) {
     return false;
   }
 }
-export async function notify(db, field, id, text, ttl = 300) {
+export async function notify(db, field, id, text, ttl = 300, endpoint = "") {
   if (!key) return 0;
-  const { data } = await db
-    .from("push_links")
-    .select("*")
-    .eq(field, id)
-    .limit(10);
+  let request = db.from("push_links").select("*").eq(field, id);
+  if (endpoint) request = request.eq("endpoint", endpoint);
+  const { data, error } = await request.limit(30);
+  if (error) console.warn("Falha ao listar alertas", error.code);
   const sent = await Promise.allSettled(
     (data || []).map(async (l) => {
       if (!valid(l.payload)) throw Error();
@@ -33,6 +32,8 @@ export async function notify(db, field, id, text, ttl = 300) {
           l.payload,
           JSON.stringify({
             text,
+            urgent: field === "driver_id" && ttl <= 60,
+            expires: Date.now() + ttl * 1000,
             url: field === "driver_id" ? "#motorista" : "#acompanhar",
           }),
           {
@@ -43,6 +44,7 @@ export async function notify(db, field, id, text, ttl = 300) {
           },
         );
       } catch (e) {
+        console.warn("Web Push", e.statusCode || "falha no envio");
         if ([404, 410].includes(e.statusCode))
           await db.from("push_links").delete().eq("endpoint", l.endpoint);
         throw e;

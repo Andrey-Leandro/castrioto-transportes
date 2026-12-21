@@ -1,5 +1,8 @@
+import { VerifyPix } from "./Pix";
+import { waze, needsPix } from "./trip.mjs";
+import { unlock } from "./alerts";
 import Cockpit from "./Cockpit";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   db,
   recovery,
@@ -165,7 +168,9 @@ function Panel({ uid }) {
     [month, period] = useState(dateSP(Date.now()).slice(0, 7)),
     [alert, setAlert] = useState(""),
     [filter, search] = useState("");
+  const generation = useRef(0);
   async function load() {
+    const ticket = ++generation.current;
     const d = await query(
       db.from("drivers").select("*").eq("user_id", uid).maybeSingle(),
     );
@@ -177,6 +182,7 @@ function Panel({ uid }) {
       query(db.from("settings").select("*")),
       query(db.from("fare_zones").select("*")),
     ]);
+    if (ticket !== generation.current) return;
     save({
       d,
       rides,
@@ -212,9 +218,14 @@ function Panel({ uid }) {
         reload,
       )
       .subscribe();
-    let t = setInterval(reload, 30000);
+    const resume = () => {
+      if (!document.hidden) reload();
+    };
+    document.addEventListener("visibilitychange", resume);
+    let t = setInterval(resume, 15000);
     return () => {
       clearInterval(t);
+      document.removeEventListener("visibilitychange", resume);
       db.removeChannel(c);
     };
   }, []);
@@ -252,6 +263,7 @@ function Panel({ uid }) {
     );
   }
   async function toggle() {
+    unlock();
     let available = s.d.status === "available",
       p = available ? null : await gps();
     if (p && p.accuracy > 100) throw Error("GPS impreciso. Tente novamente.");
@@ -297,17 +309,61 @@ function Panel({ uid }) {
     items.sort(
       (a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at),
     );
-  async function act(r, a) {
+  async function act(r, a, offered?: string) {
+    if (a === "pix") {
+      const defined = Number(r.final_price) > 0;
+      const amount = defined
+        ? Number(r.final_price)
+        : Number(prompt("Defina o valor do Pix em reais")?.replace(",", "."));
+      if (!(amount > 0)) throw Error("Informe o valor da corrida.");
+      if (
+        defined &&
+        !confirm(
+          "Confira o extrato bancário. Recebeu " +
+            cash(amount) +
+            " deste passageiro? Esta confirmação libera o início da viagem.",
+        )
+      )
+        return;
+      await query(
+        db.rpc("driver_pix", {
+          p_id: r.id,
+          p_amount: amount,
+          p_confirm: defined,
+        }),
+      );
+      return;
+    }
+    if (a === "start" && needsPix(r))
+      throw Error("Confira o recebimento do Pix antes de iniciar.");
+    if (
+      a === "cancel" &&
+      r.pix_confirmed_at &&
+      !confirm("Pix recebido. O estorno é manual. Continuar o cancelamento?")
+    )
+      return;
+
     let amount: any = null,
       reason: string | null = null;
-    if (a === "accept" || a === "complete") {
-      let input = prompt(
-        "Valor final em reais, incluindo pedágios. Confirme a tarifa e a rota com o cliente.",
-        String(r.final_price ?? r.estimated_price ?? ""),
-      );
+    if (a === "complete" && r.pix_confirmed_at) {
+      amount = Number(r.final_price);
+    } else if (a === "accept" || a === "complete") {
+      let input =
+        offered ??
+        prompt(
+          "Valor final em reais, incluindo pedágios. Confirme a tarifa e a rota com o cliente.",
+          String(r.final_price ?? r.estimated_price ?? ""),
+        );
       if (input === null) return;
       amount = Number(input.replace(",", "."));
-      if (!input.trim() || !Number.isFinite(amount) || amount < 0)
+      if (
+        !input.trim() ||
+        !Number.isFinite(amount) ||
+        amount < 0 ||
+        amount > 99999999 ||
+        Number(amount.toFixed(2)) !== amount ||
+        (r.pix_required && amount === 0)
+      )
         throw Error("Valor inválido");
       if (a === "accept" && r.ride_type === "immediate")
         await api(
@@ -326,13 +382,41 @@ function Panel({ uid }) {
         p_reason: reason,
       }),
     );
-    if (a !== "mark_paid")
-      db.auth
-        .getSession()
-        .then(({ data }) =>
-          api({ op: "notify", id: r.id }, data.session.access_token),
-        )
-        .catch(() => {});
+    let launch = "";
+    if (a === "accept" && r.ride_type === "immediate" && !r.queued) {
+      select(6);
+      try {
+        await query(
+          db.rpc("manage_ride", {
+            p_ride_id: r.id,
+            p_action: "on_the_way",
+            p_final_price: null,
+            p_reason: null,
+          }),
+        );
+        launch = "origin";
+      } catch {
+        throw Error(
+          "Corrida aceita. Abra Corrida e toque em Ir ao embarque para continuar.",
+        );
+      }
+    }
+    if (a === "on_the_way" || a === "start") {
+      select(6);
+      launch = a === "start" ? "destination" : "origin";
+    }
+    if (a !== "mark_paid") {
+      const { data } = await db.auth.getSession();
+      if (data.session)
+        void api({ op: "notify", id: r.id }, data.session.access_token).catch(
+          () => {},
+        );
+    }
+    if (launch) {
+      try {
+        window.location.assign(waze(r, launch));
+      } catch {}
+    }
   }
   const acts = {
     pending: ["accept", "reject"],
@@ -423,7 +507,7 @@ function Panel({ uid }) {
         onClick={() => run(toggle)}
       >
         {d.status === "busy"
-          ? "Em viagem"
+          ? "Em atendimento"
           : d.status === "available"
             ? "Ficar indisponível"
             : "Ficar disponível"}
@@ -433,27 +517,33 @@ function Panel({ uid }) {
           ? alert + " · Mantenha o painel aberto."
           : "Agendamentos habilitados"}
       </small>
-      <div className="row tabs">
-        <button
-          className={tab === 6 ? "" : "outline"}
-          onClick={() => select(6)}
-        >
-          GPS
-        </button>
-        {tabs.map((v, i) => (
+      <div className="driverTabs">
+        {[6, 0, 1].map((i) => (
           <button
-            key={v}
-            className={i === tab ? "" : "outline"}
+            key={i}
+            className={tab === i ? "" : "outline"}
             onClick={() => select(i)}
           >
-            {v}
+            {i === 6 ? "Corrida" : tabs[i]}
             {i === 0
-              ? " (" +
-                rides.filter((r) => !hist(r) && !upcoming(r)).length +
-                ")"
+              ? " · " + rides.filter((r) => !hist(r) && !upcoming(r)).length
               : ""}
           </button>
         ))}
+        <select
+          aria-label="Outras áreas"
+          value={tab >= 2 && tab <= 5 ? tab : ""}
+          onChange={(e) => select(Number(e.target.value))}
+        >
+          <option disabled value="">
+            Mais
+          </option>
+          {tabs.slice(2).map((v, i) => (
+            <option value={i + 2} key={v}>
+              {v}
+            </option>
+          ))}
+        </select>
       </div>
       {tip && (
         <aside role="alert" onClick={() => msg("")}>
@@ -462,6 +552,7 @@ function Panel({ uid }) {
       )}
       <Cockpit
         {...{ s, act, run, busy, select, sendGPS }}
+        error={tip}
         visible={tab === 6}
       />
       <fieldset disabled={busy} key={tab}>
@@ -493,27 +584,18 @@ function Panel({ uid }) {
                 <p>
                   {r.origin_address} → {r.destination_address}
                 </p>
-                {["origin", "destination"].map((k, i) => {
-                  let pt =
-                    r[k + "_lat"] != null
-                      ? [r[k + "_lat"], r[k + "_lng"]].join(",")
-                      : r[k + "_address"];
-                  return (
-                    <a
-                      key={k}
-                      className="btn outline"
-                      href={
-                        "https://www.google.com/maps/dir/?api=1&destination=" +
-                        encodeURIComponent(pt) +
-                        "&travelmode=driving"
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {i ? "Ir ao destino" : "Ir ao embarque"}
-                    </a>
-                  );
-                })}
+                {!hist(r) && r.status !== "pending" && !r.queued && (
+                  <a
+                    className="btn outline"
+                    href={waze(
+                      r,
+                      r.status === "in_progress" ? "destination" : "origin",
+                    )}
+                  >
+                    Abrir Waze
+                  </a>
+                )}
+                <VerifyPix {...{ r, act, run, busy }} />
                 <p>
                   {r.passengers} passageiro(s) ·{" "}
                   {r.distance_km && r.distance_km + " km · "}
@@ -533,19 +615,21 @@ function Panel({ uid }) {
                     WhatsApp
                   </a>
                   {!expired(r) &&
-                    r.payment_status !== "paid" &&
+                    (r.payment_status !== "paid" || r.status !== "completed") &&
                     (r.queued && r.status === "accepted"
                       ? ["cancel"]
                       : acts[r.status]
-                    )?.map((a, i) => (
-                      <button
-                        key={a}
-                        className={i ? "outline" : ""}
-                        onClick={() => run(() => act(r, a))}
-                      >
-                        {labels[a]}
-                      </button>
-                    ))}
+                    )
+                      ?.filter((a) => a !== "start" || !needsPix(r))
+                      .map((a, i) => (
+                        <button
+                          key={a}
+                          className={i ? "outline" : ""}
+                          onClick={() => run(() => act(r, a))}
+                        >
+                          {labels[a]}
+                        </button>
+                      ))}
                 </div>
               </article>
             ))

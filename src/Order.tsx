@@ -101,22 +101,22 @@ function Address({ k, x, change, locate, choose }) {
   const label = first ? "Embarque" : "Destino";
   return (
     <div
-      className="address"
+      className={"address " + (first ? "pickup" : "dropoff")}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) on(false);
       }}
     >
       <div className="addressLine">
-        <MapPin />
+        <span className="pointDot" />
         <label>
-          {label}
-          {x[k] ? " • marcado" : ""}
+          {first ? "Onde buscar você?" : "Destino"}
+          {x[k] ? " ✓" : ""}
           <input
             autoComplete="off"
             aria-label={label}
             value={value}
             maxLength={245}
-            placeholder={first ? "Rua e número ou GPS" : "Para onde vamos?"}
+            placeholder={first ? "Digite ou use o GPS" : "Rua, número ou lugar"}
             onFocus={() => on(true)}
             onClick={() => on(true)}
             onKeyDown={navigate}
@@ -146,7 +146,7 @@ function Address({ k, x, change, locate, choose }) {
             aria-label="Usar minha localização"
             onClick={locate}
           >
-            <LocateFixed />
+            <LocateFixed /> GPS
           </button>
         )}
       </div>
@@ -194,9 +194,16 @@ function Address({ k, x, change, locate, choose }) {
           Ponto aproximado. Confira o local e ajuste no mapa se necessário.
         </small>
       )}
-      <button type="button" className="textBtn" onClick={choose}>
-        {x[k + "Approx"] ? "Ajustar" : "Marcar"} {label.toLowerCase()} no mapa
-      </button>
+      {(focus || x[k + "Approx"] || value) && (
+        <button
+          type="button"
+          className="textBtn"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={choose}
+        >
+          {x[k + "Approx"] ? "Ajustar" : "Marcar"} {label.toLowerCase()} no mapa
+        </button>
+      )}
     </div>
   );
 }
@@ -338,6 +345,7 @@ export default function Order({
     : info.settings.payment_methods[0];
   const periods = info.settings.daily_rates;
   function next(n) {
+    choose("");
     step(n);
     msg("");
     root.current?.scrollIntoView({ block: "start" });
@@ -346,17 +354,18 @@ export default function Order({
     e.preventDefault();
     if (busy) return;
     touched.current = true;
-    if ([x.from, x.to].some((v) => v.trim().length < 4))
-      return msg("Informe o embarque e o destino.");
+    if (x.to.trim().length < 4)
+      return msg("Digite o destino ou escolha um ponto no mapa.");
+    if (x.from.trim().length < 4)
+      return msg("Toque em GPS ou digite o endereço de embarque.");
     if (x.now && (!x.a || !x.b))
       return msg(
         "Para ir agora, escolha as sugestões ou marque os dois pontos no mapa.",
       );
+    if (!mode && !x.now) return next(1);
     if (!x.now && (!date || !(date.getTime() > serverTime()))) {
-      step(0);
-      return msg(
-        "Escolha um horário futuro de Brasília. Use o botão abaixo da data para uma sugestão.",
-      );
+      step(1);
+      return msg("Escolha um horário futuro de Brasília.");
     }
     if (x.now && !q) {
       return msg(
@@ -365,7 +374,7 @@ export default function Order({
           : hint || "Não foi possível validar o trajeto. Escolha Agendar.",
       );
     }
-    if (!mode) return next(1);
+    if (mode !== 2) return next(2);
     if (x.pay && method !== x.pay) {
       change({ pay: method });
       return msg("As opções de pagamento mudaram. Confira antes de enviar.");
@@ -402,7 +411,10 @@ export default function Order({
   }
   const a = info.settings;
   return (
-    <div className="booking wrap" ref={root}>
+    <div
+      className={"booking wrap stage" + mode + (pick ? " choosing" : "")}
+      ref={root}
+    >
       <div className="mapSide">
         <MapView x={x} mark={mark} path={q?.route?.path} />
         {pick && (
@@ -416,43 +428,34 @@ export default function Order({
       </div>
       <form className="panel" noValidate onSubmit={submit}>
         <fieldset disabled={busy}>
-          <div className="live">
-            <i className={online ? "on" : ""} />
-            {online
-              ? "Aceitando pedidos agora"
-              : connected
-                ? info.unknown
-                  ? "GPS não confirmado · Agendamentos disponíveis"
-                  : "Agendamentos disponíveis"
-                : connectionError || "Conectando ao serviço de corridas…"}
-          </div>
+          {!mode && (
+            <div className="live">
+              <i className={online ? "on" : ""} />
+              {online
+                ? "Aceitando pedidos agora"
+                : connected
+                  ? "Somente agendamento"
+                  : connectionError || "Conectando ao serviço de corridas…"}
+            </div>
+          )}
           {!connected && connectionError && (
             <button type="button" className="textBtn" onClick={reconnect}>
               Reconectar
             </button>
           )}
-          <h1>{mode ? "Confirme sua viagem" : "Para onde vamos?"}</h1>
+          {mode > 0 && (
+            <button
+              className="textBtn"
+              type="button"
+              onClick={() => next(mode === 2 && !x.now ? 1 : 0)}
+            >
+              <ChevronLeft /> Voltar
+            </button>
+          )}
+          <h1>{["Para onde?", "Quando vamos?", "Confirme a viagem"][mode]}</h1>
           {!mode ? (
             <>
-              <div className="switch">
-                {online && (
-                  <button
-                    type="button"
-                    className={x.now ? "selected" : ""}
-                    onClick={() => change({ now: true, service: "Corrida" })}
-                  >
-                    <CarFront /> Agora
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={!x.now ? "selected" : ""}
-                  onClick={() => change({ now: false })}
-                >
-                  <CalendarDays /> Agendar
-                </button>
-              </div>
-              {["a", "b"].map((k) => (
+              {["b", "a"].map((k) => (
                 <Address
                   key={k}
                   {...{ k, x, change, locate }}
@@ -462,48 +465,78 @@ export default function Order({
                   }}
                 />
               ))}
-              {!x.now && (
-                <>
-                  <label>
-                    Data e hora de Brasília
-                    <input
-                      type="datetime-local"
-                      min={localInput(serverTime() + 60000)}
-                      value={x.date}
-                      onChange={(e) => change({ date: e.target.value })}
-                    />
-                  </label>
+              {online && (
+                <div className="switch">
+                  {online && (
+                    <button
+                      type="button"
+                      className={x.now ? "selected" : ""}
+                      onClick={() => change({ now: true, service: "Corrida" })}
+                    >
+                      <CarFront /> Agora
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="textBtn"
-                    onClick={() => change({ date: suggestTime(serverTime()) })}
+                    className={!x.now ? "selected" : ""}
+                    onClick={() => change({ now: false })}
                   >
-                    Sugerir horário em 30 min
+                    <CalendarDays /> Agendar
                   </button>
-                  <label>
-                    Tipo de viagem
-                    <select
-                      value={x.service}
-                      onChange={(e) => change({ service: e.target.value })}
-                    >
-                      {services.map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                  </label>
-                </>
+                </div>
               )}
+            </>
+          ) : mode === 1 ? (
+            <>
+              <label>
+                Data e hora de Brasília
+                <input
+                  type="datetime-local"
+                  min={localInput(serverTime() + 60000)}
+                  value={x.date}
+                  onChange={(e) => change({ date: e.target.value })}
+                />
+              </label>
+              <details className="prefs" open={x.service !== "Corrida"}>
+                <summary>Mais opções · {x.service}</summary>
+                <button
+                  type="button"
+                  className="textBtn"
+                  onClick={() => change({ date: suggestTime(serverTime()) })}
+                >
+                  Sugerir horário em 30 min
+                </button>
+                <label>
+                  Tipo de viagem
+                  <select
+                    value={x.service}
+                    onChange={(e) => change({ service: e.target.value })}
+                  >
+                    {services.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+              </details>
             </>
           ) : (
             <>
-              <button className="textBtn" type="button" onClick={() => next(0)}>
-                <ChevronLeft /> Alterar trajeto
-              </button>
-              <p>
-                {x.from} → {x.to}
-                <br />
-                {x.now ? "Agora" : date && when(date)} · {x.service}
-              </p>
+              <details className="routeDetails">
+                <summary>
+                  {x.now ? "Agora" : date && when(date)} · {x.service} · Ver
+                  trajeto
+                </summary>
+                <p>
+                  {x.from} → {x.to}
+                </p>
+                <button
+                  type="button"
+                  className="textBtn"
+                  onClick={() => next(0)}
+                >
+                  Alterar trajeto
+                </button>
+              </details>
               <label>
                 Nome
                 <input
@@ -547,22 +580,34 @@ export default function Order({
                   </select>
                 </label>
               </div>
-              <label>
-                Número, complemento ou referência
-                <input
-                  maxLength={400}
-                  value={x.note}
-                  onChange={(e) => change({ note: e.target.value })}
-                />
-              </label>
+              {method === "pix" && (
+                <p className="pixHint">
+                  Pix antecipado. Aguarde o aceite e o valor de Mateus antes de
+                  pagar.
+                </p>
+              )}
+              <details open={!!(x.aApprox || x.bApprox)}>
+                <summary>Adicionar número ou referência</summary>
+                <label>
+                  Número, complemento ou referência
+                  <input
+                    maxLength={400}
+                    value={x.note}
+                    onChange={(e) => change({ note: e.target.value })}
+                  />
+                </label>
+              </details>
               {!x.now && (
                 <small>O horário fica pendente até Mateus aceitar.</small>
               )}
-              <small>
-                Mateus recebe seus dados para organizar a corrida. A busca e o
-                cálculo usam a localização e os endereços no HeiGIT. O preço
-                depende da confirmação dele.
-              </small>
+              <details>
+                <summary>Como usamos seus dados</summary>
+                <small>
+                  Mateus recebe seus dados para organizar a corrida. A busca e o
+                  cálculo usam a localização e os endereços no HeiGIT. O preço
+                  depende da confirmação dele.
+                </small>
+              </details>
             </>
           )}
           {loading ? (
@@ -575,12 +620,9 @@ export default function Order({
                 <small>Você aguardará a viagem anterior terminar.</small>
               )}
             </div>
-          ) : (
-            <small>
-              {hint ||
-                "Escolha uma sugestão ou marque no mapa. Para agendar, basta digitar."}
-            </small>
-          )}
+          ) : hint ? (
+            <small>{hint}</small>
+          ) : null}
           {x.service === "Viagem por km" && (
             <small>Ida e volta mais pedágios.</small>
           )}
@@ -616,19 +658,22 @@ export default function Order({
           <button className="primary" type="submit">
             {busy
               ? "Aguarde…"
-              : mode
+              : mode === 2
                 ? x.now
-                  ? "Enviar pedido"
+                  ? "Solicitar corrida"
                   : "Solicitar agendamento"
-                : "Continuar"}
+                : mode === 0 && !x.now
+                  ? "Escolher horário"
+                  : "Continuar"}
             <ArrowRight />
           </button>
-          <div className="spread row">
-            <a href="#tarifas">Ver tarifas</a>
-            <a href={wa}>
-              <MessageCircle /> WhatsApp
-            </a>
-          </div>
+          {mode === 2 && (
+            <div className="spread row">
+              <a href={wa}>
+                <MessageCircle /> WhatsApp
+              </a>
+            </div>
+          )}
         </fieldset>
       </form>
     </div>
