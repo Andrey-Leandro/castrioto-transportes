@@ -697,7 +697,7 @@ export default function Order({
             <div className="summary" aria-live="polite">
               {connected && (
                 <>
-                  <b>{cash(displayPrice)}</b>
+                  {(!hint || displayPrice != null) && <b>{cash(displayPrice)}</b>}
                   {displayPrice != null
                     ? !x.from.trim()
                       ? " · saída de Alphaville"
@@ -715,10 +715,10 @@ export default function Order({
               {q?.queue && (
                 <small>Você aguardará a viagem anterior terminar.</small>
               )}
-              {fixed && x.from && !inferred.alpha && (
+              {fixed && x.from && !inferred.alpha && !hint && (
                 <small>
-                  Não identificamos Alphaville no embarque. Confirme o bairro ou
-                  solicite o valor a Mateus.
+                  A tarifa da tabela vale para saídas de Alphaville. Para este
+                  embarque, Mateus confirma o valor.
                 </small>
               )}
               {hint && <small>{hint}</small>}

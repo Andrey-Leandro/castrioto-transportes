@@ -207,7 +207,7 @@ test("localização por GPS usa latitude e longitude na ordem correta", async (t
   );
 });
 test("a interface recebe a identificação da API 3.2", async () => {
-  assert.equal((await call({ op: "info" })).apiVersion, "3.2.1");
+  assert.equal((await call({ op: "info" })).apiVersion, "3.2.2");
 });
 
 test("falha no GPS não bloqueia info, orçamento nem agendamento", async (t) => {
@@ -525,4 +525,48 @@ test("Guarulhos agendado por texto usa tarifa ativa do banco e detecta alteraç�
       .estimated_price,
     null,
   );
+});
+test("Rua Olga com motorista no embarque não exige segunda rota e não cobra tarifa de Alphaville", async (t) => {
+  driver = "available";
+  const base = globalThis.fetch;
+  let routes = 0;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    if (new URL(url).pathname.endsWith("geojson")) routes++;
+    return base(url, opts);
+  });
+  const x = {from:"Rua Olga, Parque dos Camargos", a:[-46.80001,-23.5]};
+  const q = await call({...x,op:"quote"});
+  assert.equal(q.pickup,0);
+  assert.equal(q.price,null);
+  assert.equal(routes,1);
+  assert.equal((await call({...x,expectedPrice:null})).status,"pending");
+  assert.equal(routes,2);
+  assert.equal(saved.estimated_price,null);
+});
+test("diferencia problemas de embarque e destino e limita tentativas", async (t) => {
+  driver = "available";
+  const base = globalThis.fetch;
+  let count = 0;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    if (new URL(url).pathname.endsWith("geojson") && ++count !== 3)
+      return js({features:[]});
+    return base(url, opts);
+  });
+  assert.match((await call({op:"quote"})).error,/entre embarque e destino/);
+  assert.equal(count,2);
+  assert.match((await call({op:"quote"})).error,/motorista até o embarque/);
+  assert.equal(count,5);
+});
+test("recupera a rota pelos trechos após resposta vazia",async(t)=>{
+  const base = globalThis.fetch;
+  let count=0;
+  t.mock.method(globalThis,"fetch",async(url,opts)=>{
+    if(!new URL(url).pathname.endsWith("geojson")) return base(url,opts);
+    if(++count===1) return js({features:[]});
+    return js({features:[{geometry:{coordinates:[order.a,order.b]},properties:{segments:[{distance:2300,duration:125}]}}]});
+  });
+  const q=await call({op:"quote",now:false});
+  assert.equal(q.route.km,2.3);
+  assert.equal(q.route.min,3);
+  assert.equal(count,2);
 });

@@ -1,4 +1,6 @@
-# Castrioto Transportes 3.2.1
+# Castrioto Transportes 3.2.2
+ 
+A versão 3.2.2 dispensa a rota de aproximação quando o GPS do motorista fica a até 15 m do embarque, respeitando o raio configurado. Se o serviço devolver um trajeto incompleto, o sistema tenta recuperar os dados pelos trechos ou fazer uma segunda consulta. Mantém os preços existentes. 
 
 ## Publicação sobre a versão 3.1 ou 3.2
 

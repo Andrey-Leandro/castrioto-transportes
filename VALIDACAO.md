@@ -1,3 +1,7 @@
+# Atualização 3.2.2
+
+Build concluído e 68 testes locais aprovados. Os novos testes usam coordenadas simuladas, inclusive no caso com o texto Rua Olga. Verificam aproximação curta, pedido sem tarifa fixa, falhas distintas e recuperação por trechos. O destino real do vídeo e a resposta do provedor em produção são desconhecidos.
+
 # Atualização 3.2.1
 
 Build aprovado e 65 testes passando. Em Chromium com serviços e permissões simulados, nas larguras 360 e 412 px, o primeiro ON acionou a solicitação de permissão e o cadastro. Após recarregar, a autorização não foi pedida novamente. A desativação foi mantida. Sem ensaio de alto-falante, bloqueio físico ou entrega real de Web Push.

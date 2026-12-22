@@ -48,10 +48,19 @@ export async function route(points, guide = false) {
     });
     const r = features[0];
     const path = r?.geometry?.coordinates?.map?.((p) => p?.slice?.(0, 2));
-    const summary = r?.properties?.summary;
+    let summary = r?.properties?.summary;
+    const segments = r?.properties?.segments;
+    const valid = (s) => Number.isFinite(s?.distance) && s.distance >= 0 &&
+      Number.isFinite(s?.duration) && s.duration >= 0;
+    if (!valid(summary) && Array.isArray(segments) &&
+        segments.length === points.length - 1 && segments.every(valid)) {
+      summary = segments.reduce((sum, part) => ({
+        distance: sum.distance + part.distance,
+        duration: sum.duration + part.duration,
+      }), { distance: 0, duration: 0 });
+    }
     check(
-      Number.isFinite(summary?.distance) &&
-        Number.isFinite(summary?.duration) &&
+      valid(summary) && summary.distance > 0 &&
         path?.length >= 2 &&
         path.every(coords),
       "Trajeto não encontrado. Confira os pontos no mapa.",
@@ -70,7 +79,13 @@ export async function route(points, guide = false) {
       if (/limite|autorização|configuração/.test(e.message)) throw e;
     }
   }
-  return fetchRoute(false);
+  try {
+    return await fetchRoute(false);
+  } catch (error) {
+    if (guide || !error.message.startsWith("Trajeto não encontrado")) throw error;
+    // Uma única segunda consulta, com instruções e dados por trecho.
+    return fetchRoute(true);
+  }
 }
 import { norm } from "./catalog.mjs";
 export { infer } from "./catalog.mjs";

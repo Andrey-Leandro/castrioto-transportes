@@ -1,5 +1,5 @@
 import { enqueue } from "../lib/repeat.mjs";
-export const apiVersion = "3.2.1";
+export const apiVersion = "3.2.2";
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { check, price, validate, coords } from "../lib/rules.mjs";
@@ -96,7 +96,17 @@ async function pickup(db, d, a) {
     return { gps_checked_at: null, pickup_minutes: 0 };
   check(origin, "Motorista indisponível. Selecione agendamento.");
   const { start, checked } = origin;
-  const r = await route([start, a]);
+  // GPS no mesmo local pode gerar um trajeto de um único ponto.
+  const meters = 111320 * Math.hypot(
+    (start[0] - a[0]) * Math.cos(a[1] * Math.PI / 180),
+    start[1] - a[1],
+  );
+  if (meters <= Math.min(15, Number(d.max_pickup_km) * 1000))
+    return { pickup_minutes: 0, gps_checked_at: checked };
+  const r = await route([start, a]).catch((error) => {
+    if (!error.message.startsWith("Trajeto não encontrado")) throw error;
+    throw Error("Não foi possível traçar o caminho do motorista até o embarque. Tente de novo em instantes.");
+  });
   check(
     r.km <= Number(d.max_pickup_km),
     "Fora do raio de busca. Você pode agendar.",
@@ -477,7 +487,11 @@ export default async function handler(req, ctx) {
           x.service === "Viagem por km" ? [x.a, x.b, x.a] : [x.a, x.b],
         );
       } catch (e) {
-        if (x.now || x.op === "quote") throw e;
+        if (x.now || x.op === "quote") {
+          if (e.message.startsWith("Trajeto não encontrado"))
+            throw Error("Não encontramos uma rota entre embarque e destino. Confira os dois pontos no mapa.");
+          throw e;
+        }
       }
     }
     if (x.now) {
