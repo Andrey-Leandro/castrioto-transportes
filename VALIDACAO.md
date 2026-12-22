@@ -1,3 +1,17 @@
+# Atualização 3.2.1
+
+Build aprovado e 65 testes passando. Em Chromium com serviços e permissões simulados, nas larguras 360 e 412 px, o primeiro ON acionou a solicitação de permissão e o cadastro. Após recarregar, a autorização não foi pedida novamente. A desativação foi mantida. Sem ensaio de alto-falante, bloqueio físico ou entrega real de Web Push.
+
+# Validação local 3.2
+
+65 testes automatizados em três rodadas. Incluem a validade dos lembretes e o encerramento ao aceitar, recusar, cancelar, iniciar deslocamento ou expirar. O teste do service worker usa uma implementação simulada da exibição de notificações.
+
+Interface em Chromium a 360 e 412 px, com permissões, assinatura e respostas do servidor simuladas. Verificados ativação, restauração após recarga, botão de teste e persistência da desativação. O áudio MP3 foi decodificado e medido localmente.
+
+Pendências de campo incluem o Android bloqueado, permissões, entrega Web Push, Netlify, Supabase e reprodução pelo alto-falante. Consulte README.md.
+
+## Histórico da versão anterior
+
 # Validação local da versão 3.1
 
 - 56 testes automatizados em tests. Execute `npm test`. Cobrem API com respostas simuladas, tarifas, horários, busca, GPS, fila, raio, acompanhamento, navegação, dados do Pix, alertas e ícones.

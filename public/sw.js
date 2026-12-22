@@ -19,19 +19,51 @@ self.addEventListener("push", (e) => {
   } catch {}
   const target = v.url === "#motorista" ? "#motorista" : "#acompanhar";
   const urgent = v.urgent && Date.now() < v.expires;
-  e.waitUntil(
-    self.registration.showNotification("Castrioto Transportes", {
+  if (v.offer && !urgent) return;
+  const shown = self.registration.showNotification(
+    v.test
+      ? "Teste de alerta"
+      : urgent
+        ? "Nova corrida · Castrioto"
+        : "Castrioto Transportes",
+    {
       body:
         v.expires < Date.now()
           ? "Confira os pedidos atualizados."
           : v.text || "Há uma atualização na sua corrida.",
-      icon: "/192.png?v=31",
-      tag: urgent ? "nova-corrida" : target + "-" + Date.now(),
+      icon: "/192.png?v=32",
+      tag: v.test
+        ? "castrioto-teste"
+        : v.offer
+          ? "corrida-" + v.offer
+          : urgent
+            ? "nova-corrida"
+            : target + "-" + Date.now(),
       renotify: true,
       silent: false,
       requireInteraction: !!urgent,
-      vibrate: urgent ? [500, 180, 500, 200, 500, 180, 500] : [300, 150, 300],
+      vibrate: urgent
+        ? [650, 180, 650, 180, 650, 240, 650, 180, 650]
+        : [300, 150, 300],
       data: target,
+    },
+  );
+  if (!v.test) {
+    e.waitUntil(shown);
+    return;
+  }
+  e.waitUntil(
+    Promise.resolve(shown).then(async () => {
+      const cache = await caches.open("castrioto-diagnostico");
+      await cache.put(
+        "/push-test-receipt",
+        new Response(JSON.stringify({ time: Date.now() })),
+      );
+      const pages = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      for (const page of pages) page.postMessage({ type: "push-test" });
     }),
   );
 });

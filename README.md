@@ -1,14 +1,17 @@
-# Castrioto Transportes 3.1
+# Castrioto Transportes 3.2.1
 
-Atualização de uma instalação 3.0 com o SQL 010 aplicado. A versão 3.1 mantém a identidade visual e usa as tarifas ativas da sua instalação. Não substitui preços nem cria cobranças.
+## Publicação sobre a versão 3.1 ou 3.2
 
-## Como publicar
+Esta atualização usa as tabelas já existentes. Se a instalação 3.1 já recebeu o SQL 011, não execute SQL. Mantenha as variáveis do Netlify e copie todos os arquivos do pacote para o repositório, inclusive netlify/functions/reminder-background.mjs e netlify/lib/repeat.mjs. Não substitua o .env local. Use Node 22.12 ou superior. Execute npm ci, npm test e npm run build. Faça commit e push e aguarde Published. Publicar só dist deixa as funções de fora.
 
-1. Faça backup e escolha um horário sem viagens ativas. No SQL Editor do Supabase do Castrioto, execute apenas `sql/011_disponibilidade.sql`. Aguarde o resultado `011 OK`. Se ocorrer erro, interrompa a publicação e confira o projeto e as migrações anteriores. Não repita os scripts 008 a 010.
-2. Extraia o ZIP em uma pasta separada. Copie todo o conteúdo para a raiz do repositório atual, incluindo netlify, public, src, sql, tests e os arquivos de configuração. Preserve .git e as variáveis locais. Não inclua .env, node_modules ou dist no commit.
-3. Com Node 22.12 ou superior, execute `npm ci`, `npm test` e `npm run build`. Faça commit e push na branch conectada ao Netlify. O netlify.toml já configura o build e as funções. Não arraste somente dist para publicação. A função agenda continua executando a cada minuto.
-4. Aguarde Published. Atualize os dois navegadores. Se o Android mantiver o ícone antigo, remova o atalho e instale novamente pelo navegador. Confira as permissões e reative os alertas se necessário.
-5. No painel, abra Mais → Tarifas e confira com Mateus os preços ativos, incluindo aeroportos, Lapa, quilômetro, meia diária, diária e deslocamento. Se faltar uma tarifa, cadastre o destino e a zona no painel. Atualize a página do passageiro e confira Serviços. Os preços usados nos testes são exemplos.
+## Alertas de Mateus
+
+1. Reabra o app em HTTPS no celular do motorista. Entre em Motorista → Corrida. Se já aparecer “Alertas ativos”, o registro foi reconhecido. Ao ligar ON, toque em Permitir quando o celular pedir. Se já estiver online e ainda faltar a permissão, toque em Ativar alertas. O toque vem integrado ao painel. O cadastro é por aparelho, navegador e domínio. Limpar os dados ou revogar a permissão pode exigir nova ativação.
+2. Em Som e notificações, toque em “Testar em 10 s” e bloqueie a tela. Espere 20 segundos, reabra e confira “Último teste recebido pelo app”. Compare o horário com o do teste. O horário registra que o navegador aceitou exibir o aviso. Ele não comprova que o som tocou.
+3. Se o horário mudou sem som, confira no Android a categoria da notificação do Castrioto ou Chrome. Escolha Alertar, permita notificações na tela bloqueada e confira o volume de notificações e o modo Não perturbe. Na tela bloqueada vale o som do sistema. O PWA não altera o volume do sistema. Com o painel visível, o toque usa o volume de mídia e pode exigir um toque na tela após reabrir. Use “Testar som e vibração”.
+4. Se não mudou, confira se o Chrome ou o app está autorizado a rodar em segundo plano, a conexão e as permissões do site. Confira no Netlify a função api e as três variáveis VAPID no ambiente de produção, com escopo das funções. O par de chaves deve corresponder e o assunto deve ser mailto: ou HTTPS. Não divulgue chaves. Confira a assinatura em push_links pelo painel do Supabase. Evite cadastrar o passageiro no mesmo navegador do motorista.
+5. Combine uma solicitação imediata de teste em outro celular com o motorista ON. O primeiro alerta sai pela função api. A função reminder-background tenta mais três avisos em 15, 31 e 46 segundos após o agendamento da tarefa. Ela consulta a corrida antes de cada envio e para quando o pedido deixa de estar pendente ou o prazo termina. Pode haver atraso ou um aviso já em trânsito. Agendamentos não recebem essa sequência. Confira os logs das duas funções e o consumo do Netlify. A função adicional usa tempo de execução por solicitação imediata. Se o deploy estiver protegido ou o enfileiramento falhar, apenas o envio inicial será tentado.
+6. Para desligar push neste aparelho, entre em Som e notificações → Desativar alertas deste aparelho. O botão OFF controla disponibilidade para novas corridas imediatas. O ajuste em Som, voz e fila controla o toque do painel em primeiro plano.
 
 ## Como usar
 
@@ -26,8 +29,8 @@ Já paguei comunica o motorista. Esse aviso não prova a liquidação. Mateus de
 
 ## Teste parado em dois aparelhos
 
-- No Android do motorista, permita Localização e Notificações no site e no sistema. Abra Corrida, toque em Ativar alertas e depois Testar em 10 s. Bloqueie a tela imediatamente. Reabra e teste som e vibração. O serviço aceitar o envio não garante entrega. Verifique modo silencioso, Não perturbe, permissões do Chrome e economia de bateria. Não use o mesmo navegador para testar as assinaturas do motorista e do passageiro.
-- Faça um pedido imediato de teste combinado com o motorista. Confira o cartão com preço, tempo, embarque e destino. Se o preço estiver em branco, preencha antes de aceitar. O prazo de 60 segundos começa no servidor. Enquanto o painel está visível, a cada 4 segundos há uma tentativa de som e vibração até a resposta ou o fim do prazo. Para cancelar ou recusar, informe o motivo.
+- No Android do motorista, permita Localização e Notificações no site e no sistema. Abra Corrida, ligue ON e abra Som e notificações → Testar em 10 s. Bloqueie a tela imediatamente. Reabra e teste som e vibração. O serviço aceitar o envio não garante entrega. Verifique modo silencioso, Não perturbe, permissões do Chrome e economia de bateria. Não use o mesmo navegador para testar as assinaturas do motorista e do passageiro.
+- Faça um pedido imediato de teste combinado com o motorista. Confira o cartão com preço, tempo, embarque e destino. Se o preço estiver em branco, preencha antes de aceitar. O prazo de 60 segundos começa no servidor. Enquanto o painel está visível, a cada 2,5 segundos há uma tentativa de som e vibração até a resposta ou o fim do prazo. Para cancelar ou recusar, informe o motivo.
 - Após o aceite imediato sem fila, toque em Waze ou Google Maps. Confira o embarque e volte para registrar Cheguei. Depois de iniciar, confirme que ambos os links apontam para o destino. O último navegador escolhido fica em primeiro lugar neste aparelho. As reservas usam Ir ao embarque. A fila aguarda o término da corrida anterior.
 - O mapa interno tenta obter instruções e, se elas falharem, busca o traçado simples. A voz e os alertas são independentes. Confira Som, voz e fila. Três leituras de desvio com boa precisão acionam o recálculo após o intervalo mínimo de 15 segundos. O Waze realiza sua própria navegação. Não opere o aparelho ao dirigir.
 - Teste com a tela bloqueada e com o navegador de trânsito aberto. O sistema operacional pode suspender a localização ou atrasar alertas. Volte ao painel e confirme que a posição volta a aparecer no aparelho do passageiro. Teste depois de 90 segundos em segundo plano. Compare o modo ON com o modo OFF. Sem recepção de push, o motorista pode perder o prazo.

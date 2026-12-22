@@ -1,7 +1,7 @@
 import Navigate from "./Navigate";
 import { VerifyPix } from "./Pix";
 import { needsPix } from "./trip.mjs";
-import { unlock } from "./alerts";
+import { unlock, enableDriverAlerts } from "./alerts";
 import Cockpit from "./Cockpit";
 import { useEffect, useState, useRef } from "react";
 import {
@@ -273,6 +273,7 @@ function Panel({ uid }) {
   }
   async function toggle() {
     unlock();
+    if (s.d.status === "offline") await enableDriverAlerts();
     let available = s.d.status === "available",
       p = available ? null : await gps();
     if (p && p.accuracy > 100) throw Error("GPS impreciso. Tente novamente.");

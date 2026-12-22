@@ -206,8 +206,8 @@ test("localização por GPS usa latitude e longitude na ordem correta", async (t
     "Rua A, Barueri",
   );
 });
-test("a interface recebe a identificação da API 3.1", async () => {
-  assert.equal((await call({ op: "info" })).apiVersion, "3.1.0");
+test("a interface recebe a identificação da API 3.2", async () => {
+  assert.equal((await call({ op: "info" })).apiVersion, "3.2.1");
 });
 
 test("falha no GPS não bloqueia info, orçamento nem agendamento", async (t) => {

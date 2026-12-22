@@ -1,4 +1,5 @@
-export const apiVersion = "3.1.0";
+import { enqueue } from "../lib/repeat.mjs";
+export const apiVersion = "3.2.1";
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { check, price, validate, coords } from "../lib/rules.mjs";
@@ -272,10 +273,36 @@ export default async function handler(req, ctx) {
         "Teste de alerta · Castrioto",
         60,
         x.endpoint,
+        { test: true },
       );
       check(
         sent > 0,
         "Falha no envio. Reative os alertas e confira as chaves VAPID.",
+      );
+      return reply({ ok: true });
+    }
+    if (x.op === "pushStatus") {
+      await auth(db, req, d);
+      check(typeof x.endpoint === "string" && x.endpoint.length > 10);
+      const match = await data(
+        db
+          .from("push_links")
+          .select("driver_id")
+          .eq("driver_id", d.id)
+          .eq("endpoint", x.endpoint)
+          .maybeSingle(),
+      );
+      return reply({ registered: !!match });
+    }
+    if (x.op === "disablePush") {
+      await auth(db, req, d);
+      check(typeof x.endpoint === "string" && x.endpoint.length > 10);
+      await data(
+        db
+          .from("push_links")
+          .delete()
+          .eq("driver_id", d.id)
+          .eq("endpoint", x.endpoint),
       );
       return reply({ ok: true });
     }
@@ -508,15 +535,27 @@ export default async function handler(req, ctx) {
     const saved = await data(
       db.from("rides").insert(row).select("id,status,estimated_price").single(),
     );
-    await notify(
-      db,
-      "driver_id",
-      d.id,
-      x.now
-        ? "Nova corrida • responda em 60 segundos"
-        : "Novo agendamento para avaliar",
-      x.now ? 55 : 3600,
-    ).catch(() => {});
+    await Promise.all([
+      x.now && key ? enqueue(saved.id, ctx.site?.url) : false,
+      notify(
+        db,
+        "driver_id",
+        d.id,
+        x.now
+          ? "Nova corrida • responda em 60 segundos"
+          : "Novo agendamento para avaliar",
+        x.now ? 55 : 3600,
+        "",
+        x.now ? { offer: saved.id } : {},
+      )
+        .then((n) => {
+          if (!n)
+            console.warn(
+              "Nenhum celular recebeu o envio do pedido. Confira VAPID e assinaturas.",
+            );
+        })
+        .catch(() => console.warn("Erro de envio de alerta")),
+    ]);
     return reply(saved);
   } catch (e) {
     return reply(

@@ -3,7 +3,11 @@ const {
   VAPID_PUBLIC_KEY: pub,
   VAPID_PRIVATE_KEY: priv,
   VAPID_SUBJECT: subject,
-} = process.env;
+} = Object.fromEntries(
+  Object.entries(process.env)
+    .filter(([k]) => k.startsWith("VAPID_"))
+    .map(([k, v]) => [k, v.trim()]),
+);
 export const key = pub && priv && subject ? pub : null;
 export function valid(sub) {
   try {
@@ -18,7 +22,15 @@ export function valid(sub) {
     return false;
   }
 }
-export async function notify(db, field, id, text, ttl = 300, endpoint = "") {
+export async function notify(
+  db,
+  field,
+  id,
+  text,
+  ttl = 300,
+  endpoint = "",
+  extra = {},
+) {
   if (!key) return 0;
   let request = db.from("push_links").select("*").eq(field, id);
   if (endpoint) request = request.eq("endpoint", endpoint);
@@ -31,6 +43,7 @@ export async function notify(db, field, id, text, ttl = 300, endpoint = "") {
         await push.sendNotification(
           l.payload,
           JSON.stringify({
+            ...extra,
             text,
             urgent: field === "driver_id" && ttl <= 60,
             expires: Date.now() + ttl * 1000,

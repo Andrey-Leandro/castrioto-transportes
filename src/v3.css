@@ -719,3 +719,32 @@ main.tracking {
   display: block;
   margin-top: 6px;
 }
+.pushBox {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.pushOn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: #48e1a0;
+}
+.pushBox details,
+.pushBox small {
+  flex-basis: 100%;
+  margin: 0;
+}
+.pushBox details button,
+.pushBox details a {
+  margin: 8px 6px 0 0;
+  font-size: 13px;
+}
+.pushBox summary {
+  font-size: 14px;
+  color: var(--cyan);
+  cursor: pointer;
+}

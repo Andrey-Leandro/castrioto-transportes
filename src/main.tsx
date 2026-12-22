@@ -84,7 +84,7 @@ function App() {
         const v = await api({ op: full ? "info" : "available" });
         if (!live) return;
         if (full) {
-          if (v.apiVersion !== "3.1.0") throw Error("versao");
+          if (v.apiVersion !== "3.2.1") throw Error("versao");
           if (
             !v.driver ||
             !Array.isArray(v.fares) ||

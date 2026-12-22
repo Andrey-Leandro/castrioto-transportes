@@ -2,7 +2,7 @@ import Navigate from "./Navigate";
 import Offer from "./Offer";
 import { VerifyPix } from "./Pix";
 import { needsPix, point } from "./trip.mjs";
-import { chime, unlock } from "./alerts";
+import { chime, unlock, stopChime } from "./alerts";
 import { useState, useRef, useEffect } from "react";
 import { Navigation } from "lucide-react";
 import MapView from "./Map";
@@ -48,6 +48,16 @@ export default function Cockpit({
     [ringing, ringMode] = useState(true),
     [retry, again] = useState(0),
     [fix, report] = useState("");
+  useEffect(() => {
+    const activate = () => unlock();
+    document.addEventListener("pointerup", activate);
+    document.addEventListener("keydown", activate);
+    return () => {
+      document.removeEventListener("pointerup", activate);
+      document.removeEventListener("keydown", activate);
+      stopChime();
+    };
+  }, []);
   const attempts = useRef(0),
     last = useRef(0),
     bad = useRef(0),
@@ -118,11 +128,27 @@ export default function Cockpit({
     const ring = () => {
       if (!expired(offer) && ringing) chime();
     };
+    const resumeRing = () => {
+      if (document.hidden) stopChime();
+      else ring();
+    };
+    document.addEventListener("visibilitychange", resumeRing);
     ring();
-    const t = setInterval(ring, 4000);
+    const t = setInterval(ring, 2500);
     return () => {
+      document.removeEventListener("visibilitychange", resumeRing);
       clearInterval(t);
-      navigator.vibrate?.(0);
+      stopChime();
+      if (navigator.serviceWorker)
+        navigator.serviceWorker
+          .getRegistration()
+          .then(async (reg) => {
+            const items = await reg?.getNotifications({
+              tag: "corrida-" + offer.id,
+            });
+            items?.forEach((item) => item.close());
+          })
+          .catch(() => {});
     };
   }, [offer?.id, ringing]);
   useEffect(() => {
