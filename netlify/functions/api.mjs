@@ -1,5 +1,5 @@
 import { enqueue } from "../lib/repeat.mjs";
-export const apiVersion = "3.2.2";
+export const apiVersion = "3.3.0";
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { check, price, validate, coords } from "../lib/rules.mjs";
@@ -90,8 +90,8 @@ async function availability(db, d) {
     return { online: false, unknown: true };
   }
 }
-async function pickup(db, d, a) {
-  const origin = await pickupOrigin(db, d);
+async function pickup(db, d, a, knownOrigin) {
+  const origin = knownOrigin ?? await pickupOrigin(db, d);
   if (!origin && d.status === "available")
     return { gps_checked_at: null, pickup_minutes: 0 };
   check(origin, "Motorista indisponível. Selecione agendamento.");
@@ -402,17 +402,16 @@ export default async function handler(req, ctx) {
         !!ride.queued === (d.status === "busy"),
         "A fila mudou. Solicite novamente.",
       );
-      const update = ride.gps_checked_at
-        ? { gps_checked_at: origin.checked }
-        : await pickup(db, d, [ride.origin_lng, ride.origin_lat]);
+      check(coords([ride.origin_lng, ride.origin_lat]), "Embarque sem localização. Confira o pedido.");
+      if (ride.offer_until) check(Date.parse(ride.offer_until) > Date.now(), "Pedido expirado.");
+      const update = await pickup(db, d, [ride.origin_lng, ride.origin_lat], origin);
       check(update.gps_checked_at, "Aguardando atualização do GPS.");
-      await data(
-        db
-          .from("rides")
-          .update(update)
-          .eq("id", ride.id)
-          .eq("status", "pending"),
+      const refreshed = await data(
+        db.from("rides").update(update).eq("id", ride.id)
+          .eq("status", "pending").select("id,status").maybeSingle(),
       );
+      check(refreshed?.id === ride.id && refreshed.status === "pending",
+        "Pedido já atualizado. Confira a lista de corridas.");
       return reply({ ok: true });
     }
     const settings = Object.fromEntries(

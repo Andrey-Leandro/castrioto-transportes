@@ -61,6 +61,7 @@ globalThis.fetch = async (url, init) => {
     return js([
       { key: "payment_methods", value: ["pix"] },
       { key: "daily_rates", value: { full_day_hours: 10 } },
+      { key: "pricing", value: { price_per_km: 2 } },
     ]);
   return js(false);
 };
@@ -207,7 +208,7 @@ test("localização por GPS usa latitude e longitude na ordem correta", async (t
   );
 });
 test("a interface recebe a identificação da API 3.2", async () => {
-  assert.equal((await call({ op: "info" })).apiVersion, "3.2.2");
+  assert.equal((await call({ op: "info" })).apiVersion, "3.3.0");
 });
 
 test("falha no GPS não bloqueia info, orçamento nem agendamento", async (t) => {
@@ -312,23 +313,25 @@ test("aviso de Pix usa o hash do pedido e não marca pagamento", async (t) => {
   assert.notEqual(args.p_hash, order.token);
   assert.equal(args.p_amount, 35);
 });
-test("aceite revalida o GPS sem consultar roteamento novamente", async (t) => {
+test("aceite revalida a distância mesmo se GPS já tinha sido validado", async (t) => {
   const base = globalThis.fetch;
   let updated = false,
-    routeCalled = false;
+    routeCalled = false,
+    missing = false;
+  distance = 2300;
   t.mock.method(globalThis, "fetch", async (url, opts) => {
     const u = new URL(url);
     if (u.pathname.endsWith("user")) return js({ id: "owner" });
     if (u.pathname.endsWith("drivers"))
-      return js({ id: "d", status: "available", user_id: "owner" });
+      return js({ id: "d", status: "available", user_id: "owner", max_pickup_km:10 });
     if (u.pathname.endsWith("rides")) {
       if (opts.method === "PATCH") {
         updated = true;
-        return js([]);
+        return js(missing ? [] : [{id:"r",status:"pending"}]);
       }
       return js({
         id: "r",
-        queued: false,
+        queued: false, origin_lat:-23.5, origin_lng:-46.81,
         gps_checked_at: new Date().toISOString(),
       });
     }
@@ -348,7 +351,22 @@ test("aceite revalida o GPS sem consultar roteamento novamente", async (t) => {
   );
   assert.equal((await result.json()).ok, true);
   assert.ok(updated);
-  assert.equal(routeCalled, false);
+  assert.equal(routeCalled, true);
+  updated = false;
+  distance = 11000;
+  const denied = await handler(new Request("https://example.org", {
+    method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer fake"},
+    body:JSON.stringify({op:"refresh",id:"r"}),
+  }),{ip:"127.0.0.1"});
+  assert.match((await denied.json()).error,/raio/);
+  assert.equal(updated,false);
+  distance = 2300;
+  missing = true;
+  const race = await handler(new Request("https://example.org", {
+    method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer fake"},
+    body:JSON.stringify({op:"refresh",id:"r"}),
+  }),{ip:"127.0.0.1"});
+  assert.match((await race.json()).error,/Pedido já atualizado/);
 });
 
 test("passageiro vê o trajeto até o embarque e depois até o destino", async (t) => {
@@ -454,7 +472,7 @@ test("oferta sem GPS não libera aceite fora do raio e atualiza tempo dentro do 
     if (path === "rides") {
       if (opts.method === "PATCH") {
         patch = JSON.parse(opts.body);
-        return js([]);
+        return js([{id:"r",status:"pending"}]);
       }
       return js({
         id: "r",
@@ -534,14 +552,15 @@ test("Rua Olga com motorista no embarque não exige segunda rota e não cobra ta
     if (new URL(url).pathname.endsWith("geojson")) routes++;
     return base(url, opts);
   });
+  distance = 4000;
   const x = {from:"Rua Olga, Parque dos Camargos", a:[-46.80001,-23.5]};
   const q = await call({...x,op:"quote"});
   assert.equal(q.pickup,0);
-  assert.equal(q.price,null);
+  assert.equal(q.price,8);
   assert.equal(routes,1);
-  assert.equal((await call({...x,expectedPrice:null})).status,"pending");
+  assert.equal((await call({...x,expectedPrice:8})).status,"pending");
   assert.equal(routes,2);
-  assert.equal(saved.estimated_price,null);
+  assert.equal(saved.estimated_price,8);
 });
 test("diferencia problemas de embarque e destino e limita tentativas", async (t) => {
   driver = "available";

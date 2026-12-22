@@ -536,7 +536,7 @@ export default function Order({
                   Alphaville. Informe o endereço completo de embarque.
                 </p>
               )}
-              {["b", "a"].map((k) => (
+              {["a", "b"].map((k) => (
                 <Address
                   key={k}
                   {...{ k, x, change, locate }}
@@ -717,8 +717,8 @@ export default function Order({
               )}
               {fixed && x.from && !inferred.alpha && !hint && (
                 <small>
-                  A tarifa da tabela vale para saídas de Alphaville. Para este
-                  embarque, Mateus confirma o valor.
+                  A tarifa fixa vale para saídas de Alphaville. Para este
+                  embarque, o preço é calculado pela distância quando a rota está disponível.
                 </small>
               )}
               {hint && <small>{hint}</small>}

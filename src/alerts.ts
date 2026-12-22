@@ -52,9 +52,17 @@ export function chime() {
   if (clip) {
     const source = ctx.createBufferSource();
     source.buffer = clip;
-    source.connect(ctx.destination);
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -5;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 16;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.12;
+    const volume = ctx.createGain();
+    volume.gain.value = 1.15;
+    source.connect(volume).connect(limiter).connect(ctx.destination);
     playing.add(source);
-    source.onended = () => playing.delete(source);
+    source.onended = () => { playing.delete(source); source.disconnect(); volume.disconnect(); limiter.disconnect(); };
     source.start(0, 0, 1.84);
     return;
   }
