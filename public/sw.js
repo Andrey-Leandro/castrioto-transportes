@@ -31,7 +31,7 @@ self.addEventListener("push", (e) => {
         v.expires < Date.now()
           ? "Confira os pedidos atualizados."
           : v.text || "Há uma atualização na sua corrida.",
-      icon: "/192.png?v=32",
+      icon: "/castrioto-v33-192.png",
       tag: v.test
         ? "castrioto-teste"
         : v.offer
