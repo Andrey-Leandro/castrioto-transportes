@@ -11,12 +11,14 @@ export function price(x, settings, fares, km) {
       Number(i === 2 ? d.half_day_price : d.full_day_price) +
       (x.alpha ? 0 : Number(d.displacement_fee))
     );
-  if (!x.alpha) return null;
-  if (i === 1) return km ? Math.round(km * p.price_per_km * 100) / 100 : null;
-  const f = fares.find(
+  const f = x.alpha && i === 0 && fares.find(
     (f) => f.id === x.fare && f.origin === "Alphaville" && f.active,
   );
-  return f ? Number(f.price) : null;
+  if (f && Number.isFinite(Number(f.price)) && Number(f.price) > 0) return Number(f.price);
+  const rate = Number(p?.price_per_km);
+  if (!Number.isFinite(km) || km <= 0 || !Number.isFinite(rate) || rate <= 0) return null;
+  const total = Math.round(km * rate * 100) / 100;
+  return total > 0 && total <= 99999999 ? total : null;
 }
 export function validate(x) {
   check(
