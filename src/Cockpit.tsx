@@ -1,6 +1,7 @@
+import Navigate from "./Navigate";
 import Offer from "./Offer";
 import { VerifyPix } from "./Pix";
-import { waze, needsPix, point } from "./trip.mjs";
+import { needsPix, point } from "./trip.mjs";
 import { chime, unlock } from "./alerts";
 import { useState, useRef, useEffect } from "react";
 import { Navigation } from "lucide-react";
@@ -179,7 +180,10 @@ export default function Cockpit({
             () => again((v) => v + 1),
             attempts.current * 5000,
           );
-        } else msg("Sem rota atualizada. Confira o ponto ou use o Waze.");
+        } else
+          msg(
+            "Sem rota atualizada. Confira o ponto ou use o navegador externo.",
+          );
       });
     return () => {
       live = false;
@@ -245,11 +249,7 @@ export default function Cockpit({
               {status(active)} · {active.customer_name}
             </small>
             <h3>{active[k + "_address"]}</h3>
-            {active.status !== "arrived" && (
-              <a className="btn waze" href={waze(active, k)}>
-                <Navigation /> Waze · {k === "origin" ? "Embarque" : "Destino"}
-              </a>
-            )}
+            {active.status !== "arrived" && <Navigate r={active} leg={k} />}
             <VerifyPix r={active} {...{ act, run, busy }} />
           </div>
         )}
@@ -260,7 +260,7 @@ export default function Cockpit({
               {!fresh
                 ? "Aguardando GPS"
                 : !end
-                  ? "Confirme o endereço no Waze"
+                  ? "Confirme o endereço no navegador externo"
                   : active.status === "arrived"
                     ? "Aguardando passageiro"
                     : note ||

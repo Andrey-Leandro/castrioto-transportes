@@ -25,7 +25,7 @@ self.addEventListener("push", (e) => {
         v.expires < Date.now()
           ? "Confira os pedidos atualizados."
           : v.text || "Há uma atualização na sua corrida.",
-      icon: "/192.png",
+      icon: "/192.png?v=31",
       tag: urgent ? "nova-corrida" : target + "-" + Date.now(),
       renotify: true,
       silent: false,

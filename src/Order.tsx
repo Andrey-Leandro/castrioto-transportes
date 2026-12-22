@@ -1,3 +1,5 @@
+import { infer } from "../netlify/lib/catalog.mjs";
+import { price } from "../netlify/lib/rules.mjs";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowRight,
@@ -30,7 +32,11 @@ function Address({ k, x, change, locate, choose }) {
   const open = focus && !x[k] && query.length >= 3;
   const listId = "places-" + k;
   function select(m) {
-    change({ [field]: m.label, [k]: m.point, [k + "Approx"]: m.street });
+    change({
+      [field]: m.label,
+      [k]: m.point,
+      [k + "Approx"]: !!(m.street || m.reference),
+    });
     on(false);
   }
   useEffect(() => {
@@ -82,7 +88,7 @@ function Address({ k, x, change, locate, choose }) {
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      if (open && matches[index]) select(matches[index]);
+      if (open && matches.length) select(matches[Math.max(0, index)]);
       else if (!x[k]) on(true);
       return;
     }
@@ -160,12 +166,13 @@ function Address({ k, x, change, locate, choose }) {
                 role="option"
                 id={listId + i}
                 aria-selected={index === i}
-                onMouseDown={(e) => e.preventDefault()}
+                onPointerDown={(e) => e.preventDefault()}
                 onClick={() => select(m)}
               >
                 <MapPin />
                 <span>
                   {m.label}
+                  {m.reference && <small>Praça · referência aproximada</small>}
                   {m.street && (
                     <small>
                       {m.enteredNumber
@@ -202,6 +209,7 @@ function Address({ k, x, change, locate, choose }) {
           onClick={choose}
         >
           {x[k + "Approx"] ? "Ajustar" : "Marcar"} {label.toLowerCase()} no mapa
+          (opcional)
         </button>
       )}
     </div>
@@ -209,6 +217,7 @@ function Address({ k, x, change, locate, choose }) {
 }
 export default function Order({
   info,
+  visible = true,
   addr,
   online,
   connected,
@@ -253,6 +262,9 @@ export default function Order({
   );
   const revision = useRef({ a: 0, b: 0 });
   function change(v) {
+    if ("a" in v || "b" in v) choose("");
+    if ("b" in v && !v.b) v.fare = null;
+
     if ("now" in v || "date" in v || "service" in v) touched.current = true;
     for (const k of ["a", "b"]) if (k in v) revision.current[k]++;
     set((old) => ({ ...old, ...v }));
@@ -313,6 +325,7 @@ export default function Order({
       .catch(() => {});
   }
   async function locate() {
+    revision.current.a++;
     wait(true);
     try {
       const g = await gps();
@@ -326,6 +339,23 @@ export default function Order({
       wait(false);
     }
   }
+  useEffect(() => {
+    if (!visible || x.from || x.a || !navigator.permissions || busy) return;
+    let live = true;
+    const rev = revision.current.a;
+    navigator.permissions
+      .query({ name: "geolocation" })
+      .then(async (perm) => {
+        if (!live || perm.state !== "granted") return;
+        const g = await gps();
+        if (live && rev === revision.current.a && g.accuracy <= 100)
+          pin("a", [g.longitude, g.latitude], "Meu local • GPS");
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [visible]);
   function mark(p) {
     if (pick) {
       if (x[pick + "Approx"]) {
@@ -344,6 +374,22 @@ export default function Order({
     ? x.pay
     : info.settings.payment_methods[0];
   const periods = info.settings.daily_rates;
+  const inferred = infer(x, info.fares);
+  const fixed = info.fares.find(
+    (f) => f.id === x.fare && f.active && x.service === "Corrida",
+  );
+  const preview = connected
+    ? price({ ...x, ...inferred }, info.settings, info.fares, q?.route?.km)
+    : null;
+  const estimate = q ? q.price : preview;
+  const baseRate =
+    x.service === "Meia diária"
+      ? periods.half_day_price
+      : x.service === "Diária"
+        ? periods.full_day_price
+        : fixed?.price;
+  const displayPrice = !x.from.trim() && baseRate != null ? baseRate : estimate;
+
   function next(n) {
     choose("");
     step(n);
@@ -353,15 +399,35 @@ export default function Order({
   async function submit(e) {
     e.preventDefault();
     if (busy) return;
+    if (!connected)
+      return msg("Reconecte para confirmar os valores antes de continuar.");
+    if (!mode && (!x.to.trim() || !x.from.trim())) {
+      root.current
+        ?.querySelector<HTMLInputElement>(
+          'input[aria-label="' + (!x.to.trim() ? "Destino" : "Embarque") + '"]',
+        )
+        ?.focus();
+      return msg("Informe o embarque e o destino.");
+    }
     touched.current = true;
     if (x.to.trim().length < 4)
       return msg("Digite o destino ou escolha um ponto no mapa.");
     if (x.from.trim().length < 4)
       return msg("Toque em GPS ou digite o endereço de embarque.");
-    if (x.now && (!x.a || !x.b))
-      return msg(
-        "Para ir agora, escolha as sugestões ou marque os dois pontos no mapa.",
+    if (x.now && (!x.a || !x.b)) {
+      const k = x.b ? "a" : "b";
+      const el = root.current?.querySelector<HTMLInputElement>(
+        'input[aria-label="' + (k === "a" ? "Embarque" : "Destino") + '"]',
       );
+      el?.focus();
+      el?.click();
+      el?.scrollIntoView({ block: "center" });
+      return msg(
+        "Toque em uma sugestão de " +
+          (k === "a" ? "embarque" : "destino") +
+          " para confirmar o local.",
+      );
+    }
     if (!mode && !x.now) return next(1);
     if (!x.now && (!date || !(date.getTime() > serverTime()))) {
       step(1);
@@ -374,6 +440,7 @@ export default function Order({
           : hint || "Não foi possível validar o trajeto. Escolha Agendar.",
       );
     }
+    if (loading) return msg("Aguarde o cálculo do trajeto.");
     if (mode !== 2) return next(2);
     if (x.pay && method !== x.pay) {
       change({ pay: method });
@@ -389,6 +456,7 @@ export default function Order({
         phone,
         pay: method,
         op: "order",
+        expectedPrice: estimate,
         token,
         date: x.now ? null : date?.toISOString(),
       });
@@ -399,6 +467,11 @@ export default function Order({
       } catch {}
       location.hash = "acompanhar/" + token;
     } catch (e: any) {
+      if (e.message?.includes("estimativa mudou")) {
+        step(0);
+        reconnect();
+        recalculate((n) => n + 1);
+      }
       msg(
         (e.name === "Error"
           ? e.message
@@ -432,7 +505,9 @@ export default function Order({
             <div className="live">
               <i className={online ? "on" : ""} />
               {online
-                ? "Aceitando pedidos agora"
+                ? info.standby
+                  ? "Online · distância de busca a confirmar"
+                  : "Aceitando pedidos agora"
                 : connected
                   ? "Somente agendamento"
                   : connectionError || "Conectando ao serviço de corridas…"}
@@ -455,6 +530,12 @@ export default function Order({
           <h1>{["Para onde?", "Quando vamos?", "Confirme a viagem"][mode]}</h1>
           {!mode ? (
             <>
+              {fixed && (
+                <p className="rateNote">
+                  {fixed.destination} · {cash(fixed.price)} com saída de
+                  Alphaville. Informe o endereço completo de embarque.
+                </p>
+              )}
               {["b", "a"].map((k) => (
                 <Address
                   key={k}
@@ -465,7 +546,7 @@ export default function Order({
                   }}
                 />
               ))}
-              {online && (
+              {online && x.service === "Corrida" && (
                 <div className="switch">
                   {online && (
                     <button
@@ -612,17 +693,42 @@ export default function Order({
           )}
           {loading ? (
             <p>Calculando rota…</p>
-          ) : q ? (
-            <div className="summary">
-              <b>{cash(q.price)}</b> · {q.route?.km.toFixed(1)} km ·{" "}
-              {q.route?.min} min
-              {q.queue && (
+          ) : (
+            <div className="summary" aria-live="polite">
+              {connected && (
+                <>
+                  <b>{cash(displayPrice)}</b>
+                  {displayPrice != null
+                    ? !x.from.trim()
+                      ? " · saída de Alphaville"
+                      : " · estimativa"
+                    : ""}
+                </>
+              )}
+              {q?.route && (
+                <>
+                  {" "}
+                  · {q.route.km.toFixed(1).replace(".", ",")} km · {q.route.min}{" "}
+                  min
+                </>
+              )}
+              {q?.queue && (
                 <small>Você aguardará a viagem anterior terminar.</small>
               )}
+              {fixed && x.from && !inferred.alpha && (
+                <small>
+                  Não identificamos Alphaville no embarque. Confirme o bairro ou
+                  solicite o valor a Mateus.
+                </small>
+              )}
+              {hint && <small>{hint}</small>}
+              {x.now && !q && !hint && (!x.a || !x.b) && (
+                <small>
+                  Escolha uma sugestão em cada campo ou use o GPS no embarque.
+                </small>
+              )}
             </div>
-          ) : hint ? (
-            <small>{hint}</small>
-          ) : null}
+          )}
           {x.service === "Viagem por km" && (
             <small>Ida e volta mais pedágios.</small>
           )}

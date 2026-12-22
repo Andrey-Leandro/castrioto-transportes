@@ -206,8 +206,8 @@ test("localização por GPS usa latitude e longitude na ordem correta", async (t
     "Rua A, Barueri",
   );
 });
-test("a interface recebe a identificação da API 3.0", async () => {
-  assert.equal((await call({ op: "info" })).apiVersion, "3.0.0");
+test("a interface recebe a identificação da API 3.1", async () => {
+  assert.equal((await call({ op: "info" })).apiVersion, "3.1.0");
 });
 
 test("falha no GPS não bloqueia info, orçamento nem agendamento", async (t) => {
@@ -416,4 +416,113 @@ test("passageiro vê o trajeto até o embarque e depois até o destino", async (
 test("trajeto do passageiro exige link válido", async () => {
   assert.ok((await call({ op: "trackPath", token: "inválido" })).error);
   assert.match((await call({ op: "trackPath" })).error, /Link/);
+});
+
+test("ON sem GPS recente aceita oferta pendente, sem inventar distância", async (t) => {
+  driver = "available";
+  distance = 1500;
+  const base = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url, opts) =>
+    new URL(url).pathname.endsWith("driver_locations")
+      ? js([])
+      : base(url, opts),
+  );
+  const info = await call({ op: "available" });
+  assert.equal(info.standby, true);
+  assert.equal(info.online, false);
+  assert.equal((await call({})).status, "pending");
+  assert.equal(saved.gps_checked_at, null);
+  assert.equal(saved.pickup_minutes, 0);
+  driver = "offline";
+  assert.ok((await call({})).error);
+});
+test("oferta sem GPS não libera aceite fora do raio e atualiza tempo dentro do raio", async (t) => {
+  const base = globalThis.fetch;
+  let patch = null,
+    fix = false;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    const path = new URL(url).pathname.split("/").pop();
+    if (path === "user") return js({ id: "owner" });
+    if (path === "drivers")
+      return js({
+        id: "d",
+        user_id: "owner",
+        status: "available",
+        max_pickup_km: 10,
+      });
+    if (path === "driver_locations" && !fix) return js([]);
+    if (path === "rides") {
+      if (opts.method === "PATCH") {
+        patch = JSON.parse(opts.body);
+        return js([]);
+      }
+      return js({
+        id: "r",
+        queued: false,
+        origin_lat: -23.5,
+        origin_lng: -46.81,
+        gps_checked_at: null,
+      });
+    }
+    return base(url, opts);
+  });
+  const refresh = async () =>
+    (
+      await handler(
+        new Request("https://example.org", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer fake",
+          },
+          body: JSON.stringify({ op: "refresh", id: "r" }),
+        }),
+        { ip: "127.0.0.1" },
+      )
+    ).json();
+  assert.match((await refresh()).error, /GPS/);
+  fix = true;
+  distance = 12500;
+  assert.match((await refresh()).error, /raio/);
+  assert.equal(patch, null);
+  distance = 4000;
+  assert.ok((await refresh()).ok);
+  assert.equal(patch.pickup_minutes, 10);
+  assert.ok(patch.gps_checked_at);
+});
+test("Guarulhos agendado por texto usa tarifa ativa do banco e detecta alteração antes de gravar", async (t) => {
+  const base = globalThis.fetch;
+  let amount = 130;
+  t.mock.method(globalThis, "fetch", async (url, opts) =>
+    new URL(url).pathname.endsWith("fixed_fares")
+      ? js([
+          {
+            id: "gru",
+            destination: "Aeroporto de Guarulhos (GRU)",
+            origin: "Alphaville",
+            active: true,
+            price: amount,
+          },
+        ])
+      : base(url, opts),
+  );
+  const x = {
+    a: null,
+    b: null,
+    now: false,
+    date: "2099-01-01T15:00:00Z",
+    to: "Aeroporto Internacional de Guarulhos",
+    fare: "f",
+    expectedPrice: 130,
+  };
+  assert.equal((await call(x)).estimated_price, 130);
+  assert.equal(saved.payment_method, "pix");
+  amount = 145;
+  assert.match((await call(x)).error, /estimativa mudou/);
+  assert.equal((await call({ ...x, expectedPrice: 145 })).estimated_price, 145);
+  assert.equal(
+    (await call({ ...x, from: "Jandira", expectedPrice: null }))
+      .estimated_price,
+    null,
+  );
 });

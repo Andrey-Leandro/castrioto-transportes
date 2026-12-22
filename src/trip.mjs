@@ -46,3 +46,15 @@ export const needsPix = (r) =>
   r.pix_required &&
   !r.pix_confirmed_at &&
   ["accepted", "on_the_way", "arrived"].includes(r.status);
+export function googleMaps(r, k) {
+  const p = point(r, k);
+  return (
+    "https://www.google.com/maps/dir/?" +
+    new URLSearchParams({
+      api: "1",
+      destination: p ? p[1] + "," + p[0] : r[k + "_address"],
+      travelmode: "driving",
+      dir_action: "navigate",
+    })
+  );
+}

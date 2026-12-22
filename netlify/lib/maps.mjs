@@ -72,38 +72,8 @@ export async function route(points, guide = false) {
   }
   return fetchRoute(false);
 }
-const norm = (s) =>
-  String(s)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-export function infer(x, fares) {
-  const alpha = /\balphaville\b/.test(norm(x.from));
-  const to = " " + norm(x.to) + " ";
-  const match = fares
-    .filter((f) => f.active && f.origin === "Alphaville")
-    .sort((a, b) => b.destination.length - a.destination.length)
-    .find((f) => {
-      const name = norm(f.destination);
-      const code = name.match(/\b(gru|cgh|vcp)\b/)?.[1];
-      if (code)
-        return (
-          to.includes(" " + code + " ") ||
-          (to.includes("aeroporto") && to.includes(name.split(" ").at(-2)))
-        );
-      if (name === "alphaville e tambore")
-        return /\b(alphaville|tambore)\b/.test(to);
-      if (name.endsWith(" centro"))
-        return (
-          to.includes(" centro ") && to.includes(" " + name.slice(0, -7) + " ")
-        );
-      return to.includes(" " + name + " ");
-    });
-  return { alpha, fare: alpha ? match?.id : null };
-}
-
+import { norm } from "./catalog.mjs";
+export { infer } from "./catalog.mjs";
 // Limites amplos, inclusive ilhas. A confirmação do país continua obrigatória.
 const bounds = [-74, -34, -28, 6];
 function inBounds(p) {
@@ -139,12 +109,14 @@ function place(f) {
     p.name,
     line,
     p.district,
+    p.neighbourhood,
+    p.suburb,
     p.locality,
     p.city || p.county,
     p.state,
   ].filter(Boolean);
   if (!p.name && !street) return null;
-  if (street && norm(p.name) === norm(street)) parts.shift();
+  if (street && p.name && norm(p.name) === norm(street)) parts.shift();
   const label = parts
     .filter((v, i) => parts.findIndex((w) => norm(w) === norm(v)) === i)
     .join(", ")
@@ -188,7 +160,17 @@ function localStreet(q) {
 export async function suggest(x) {
   const [lon, lat] = inBounds(x.near) ? x.near : [-46.85, -23.5];
   const q = x.query.trim().replace(/\s+/g, " ");
-  const local = localStreet(q);
+  // Referência aproximada da praça, CEP 06428-085. https://www.cepbusca.com.br/cep/06428-085
+  const local =
+    /^(?:praca (?:da )?)?aldeia da ser(?:r|ra)?(?: barueri)?(?: sp)?$/.test(
+      norm(q),
+    )
+      ? {
+          label: "Praça da Aldeia da Serra, Morada dos Pássaros, Barueri, SP",
+          point: [-46.96263, -23.49638],
+          reference: true,
+        }
+      : localStreet(q);
   const query = norm(q);
   const jandira =
     /\bjandira\b/.test(query) || query === "06606 230" || query === "06606230";
@@ -219,8 +201,10 @@ export async function suggest(x) {
   const isLocal = (m) =>
     /^rua catarina(?: |$)/.test(norm(m.label)) &&
     /\bjandira\b/.test(norm(m.label));
+  if (local?.reference) candidates.push(local);
   if (
     local &&
+    !local.reference &&
     !candidates.some(
       (m) =>
         isLocal(m) &&
@@ -233,6 +217,7 @@ export async function suggest(x) {
     const label = norm(m.label);
     const near = dist(m) < 0.65;
     return (
+      (m.reference ? 16 : 0) +
       (local && isLocal(m) ? 100 : 0) +
       (m.enteredNumber ? 20 : 0) +
       (number && m.number === number ? 30 : 0) +

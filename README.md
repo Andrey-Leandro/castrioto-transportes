@@ -1,19 +1,22 @@
-# Castrioto Transportes 3.0
+# Castrioto Transportes 3.1
 
-Projeto para atualizar a instalação 2.2 de um motorista, com SQL 009 já aplicado.
+Atualização de uma instalação 3.0 com o SQL 010 aplicado. A versão 3.1 mantém a identidade visual e usa as tarifas ativas da sua instalação. Não substitui preços nem cria cobranças.
 
-## Instalação
+## Como publicar
 
-1. Faça backup e aguarde uma janela sem corridas ativas. No Supabase do projeto, abra SQL Editor, cole o conteúdo de sql/010_pix.sql uma vez e execute. Confira o resultado 010 OK antes do push. Não execute 008 ou 009 outra vez. Não aceite novos pedidos durante a transição entre versões.
-2. Extraia o ZIP fora do repositório. Em GitHub Desktop, use Show in Explorer. Copie todo o conteúdo para a raiz, incluindo netlify, src/vendor, public, sql e tests. Mescle as pastas. Preserve .git, as configurações locais e as variáveis do Netlify. Não publique .env, node_modules ou dist.
-3. No terminal da pasta do projeto execute npm ci, npm test e npm run build, um de cada vez. Use Node 22.12 ou superior. Em Changes confira os arquivos da versão 3.0. Faça um commit e Push origin. Aguarde Published no Netlify. Não é necessário gerar novas chaves. A função agenda continua executando a cada minuto e pode consumir créditos.
-4. Atualize o site, feche e reabra o aplicativo nos dois aparelhos. No telefone de Mateus use a área Motorista. Mantenha o Waze instalado. Verifique se a versão do navegador permite links externos e notificações.
+1. Faça backup e escolha um horário sem viagens ativas. No SQL Editor do Supabase do Castrioto, execute apenas `sql/011_disponibilidade.sql`. Aguarde o resultado `011 OK`. Se ocorrer erro, interrompa a publicação e confira o projeto e as migrações anteriores. Não repita os scripts 008 a 010.
+2. Extraia o ZIP em uma pasta separada. Copie todo o conteúdo para a raiz do repositório atual, incluindo netlify, public, src, sql, tests e os arquivos de configuração. Preserve .git e as variáveis locais. Não inclua .env, node_modules ou dist no commit.
+3. Com Node 22.12 ou superior, execute `npm ci`, `npm test` e `npm run build`. Faça commit e push na branch conectada ao Netlify. O netlify.toml já configura o build e as funções. Não arraste somente dist para publicação. A função agenda continua executando a cada minuto.
+4. Aguarde Published. Atualize os dois navegadores. Se o Android mantiver o ícone antigo, remova o atalho e instale novamente pelo navegador. Confira as permissões e reative os alertas se necessário.
+5. No painel, abra Mais → Tarifas e confira com Mateus os preços ativos, incluindo aeroportos, Lapa, quilômetro, meia diária, diária e deslocamento. Se faltar uma tarifa, cadastre o destino e a zona no painel. Atualize a página do passageiro e confira Serviços. Os preços usados nos testes são exemplos.
 
-## Experiência do cliente
+## Como usar
 
-Digite o destino, escolha uma sugestão e marque o embarque por GPS ou texto. O tipo Agora exige pontos válidos e motorista disponível. Para agendar, escolha um horário futuro de Brasília e confira os dados. Serviços por período e viagens por km ficam em Mais opções. O CEP 06606-230 pode sugerir um ponto aproximado na Rua Catarina. Confira a marcação e informe o número. A tarifa estimada depende das informações cadastradas. Para lugares sem preço o motorista informa o valor.
-
-O cliente acompanha o pedido pelo link privado. Quem possuir o link poderá acessar a viagem. Não divulgue. A página consulta o status a cada 5 segundos enquanto está visível. Antes do embarque mostra o motorista indo ao ponto A. Depois do início, mostra o deslocamento para B. Sem leitura recente, o carro desaparece em até 45 segundos da última posição recebida. A rota é estimada e não copia o trajeto escolhido pelo Waze. A posição de uma viagem anterior não é exibida ao próximo passageiro da fila.
+- Em Serviços, toque no destino, na viagem por km ou no período. O pedido abre no agendamento. Para corrida comum, Agora também aparece quando o motorista está disponível. Confira os endereços, o horário de Brasília e a estimativa. O servidor calcula de novo antes de gravar.
+- As tarifas fixas exigem saída de Alphaville identificada no texto do embarque. Se o GPS omitir o bairro, confira e complete o endereço. Para outras origens, Mateus confirma o valor. Diárias têm adicional de deslocamento fora de Alphaville. A viagem por km considera ida e volta mais pedágios.
+- Com permissão previamente concedida e boa precisão, o GPS preenche o embarque. Também é possível tocar em GPS. Digite pelo menos três caracteres e escolha uma sugestão. Enter seleciona a opção destacada ou a primeira. O mapa é opcional. Agora precisa dos dois pontos confirmados. Reservas podem usar texto e nesse caso o navegador externo pesquisa o endereço. A praça de Aldeia da Serra é uma referência aproximada, confirme o ponto desejado.
+- O botão ON/OFF aceita toque ou deslize. O estado é lido do Supabase. Fechar o painel não envia OFF. Com ON e sem GPS recente, um pedido imediato pode entrar em espera por até 60 segundos. O motorista precisa abrir o painel, atualizar o GPS e estar no raio para aceitar. O modo de fila continua exigindo GPS recente. Agendamentos permanecem disponíveis com OFF.
+- O link de acompanhamento é privado. A página visível verifica a viagem a cada 5 segundos. Uma posição com 45 segundos ou mais não aparece como atual. O mapa interno não reproduz a rota escolhida pelo aplicativo externo.
 
 ## Pix e confirmação
 
@@ -25,14 +28,14 @@ Já paguei comunica o motorista. Esse aviso não prova a liquidação. Mateus de
 
 - No Android do motorista, permita Localização e Notificações no site e no sistema. Abra Corrida, toque em Ativar alertas e depois Testar em 10 s. Bloqueie a tela imediatamente. Reabra e teste som e vibração. O serviço aceitar o envio não garante entrega. Verifique modo silencioso, Não perturbe, permissões do Chrome e economia de bateria. Não use o mesmo navegador para testar as assinaturas do motorista e do passageiro.
 - Faça um pedido imediato de teste combinado com o motorista. Confira o cartão com preço, tempo, embarque e destino. Se o preço estiver em branco, preencha antes de aceitar. O prazo de 60 segundos começa no servidor. Enquanto o painel está visível, a cada 4 segundos há uma tentativa de som e vibração até a resposta ou o fim do prazo. Para cancelar ou recusar, informe o motivo.
-- Após o aceite imediato sem fila, o painel tenta iniciar o deslocamento e abrir o Waze para o embarque. Se a abertura automática for bloqueada, toque em Waze. Volte à Castrioto para registrar Cheguei e confirmar o Pix no extrato. Ao iniciar a viagem, o Waze recebe o destino. Pedidos na fila aguardam a conclusão da viagem anterior. Nas reservas, use Ir ao embarque na hora certa.
+- Após o aceite imediato sem fila, toque em Waze ou Google Maps. Confira o embarque e volte para registrar Cheguei. Depois de iniciar, confirme que ambos os links apontam para o destino. O último navegador escolhido fica em primeiro lugar neste aparelho. As reservas usam Ir ao embarque. A fila aguarda o término da corrida anterior.
 - O mapa interno tenta obter instruções e, se elas falharem, busca o traçado simples. A voz e os alertas são independentes. Confira Som, voz e fila. Três leituras de desvio com boa precisão acionam o recálculo após o intervalo mínimo de 15 segundos. O Waze realiza sua própria navegação. Não opere o aparelho ao dirigir.
-- Um PWA pode ter o GPS suspenso com a tela bloqueada ou ao abrir o Waze. O sistema exige GPS recente para pedidos imediatos. Após 90 segundos sem atualização, o motorista poderá aparecer apenas para agendamentos. Para testar alertas com a tela bloqueada independentemente do GPS use Testar em 10 s. A notificação não mantém o GPS ativo.
+- Teste com a tela bloqueada e com o navegador de trânsito aberto. O sistema operacional pode suspender a localização ou atrasar alertas. Volte ao painel e confirme que a posição volta a aparecer no aparelho do passageiro. Teste depois de 90 segundos em segundo plano. Compare o modo ON com o modo OFF. Sem recepção de push, o motorista pode perder o prazo.
 - Teste também o agendamento com o motorista indisponível, a fila, a recusa, o cancelamento e o registro de pagamentos. Confira os logs de api e agenda sem divulgar dados pessoais ou chaves.
 
 ## Manutenção
 
-As variáveis existentes são VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, ORS_API_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY e VAPID_SUBJECT. Mantenha os segredos apenas nas funções. Nunca publique chaves privadas. A agenda depende das chaves VAPID e de assinaturas válidas. Não há WhatsApp automático. Endereços e coordenadas são tratados por Supabase, HeiGIT e o serviço de mapas. Ao abrir o Waze, o destino da etapa é enviado a ele. Reveja permissões, retenção de dados e limites de uso antes de operar.
+As variáveis existentes são VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, ORS_API_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY e VAPID_SUBJECT. Mantenha os segredos apenas nas funções. Nunca publique chaves privadas. A agenda depende das chaves VAPID e de assinaturas válidas. Não há WhatsApp automático. Endereços e coordenadas são tratados por Supabase, HeiGIT e o serviço de mapas. O navegador externo escolhido recebe o endereço ou as coordenadas da etapa. Reveja permissões, retenção de dados e limites de uso antes de operar.
 
 Referências técnicas
 - https://developers.google.com/waze/deeplinks

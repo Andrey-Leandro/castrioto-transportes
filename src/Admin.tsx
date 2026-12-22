@@ -1,5 +1,6 @@
+import Navigate from "./Navigate";
 import { VerifyPix } from "./Pix";
-import { waze, needsPix } from "./trip.mjs";
+import { needsPix } from "./trip.mjs";
 import { unlock } from "./alerts";
 import Cockpit from "./Cockpit";
 import { useEffect, useState, useRef } from "react";
@@ -168,6 +169,7 @@ function Panel({ uid }) {
     [month, period] = useState(dateSP(Date.now()).slice(0, 7)),
     [alert, setAlert] = useState(""),
     [filter, search] = useState("");
+  const gesture = useRef({ x: 0, drag: false });
   const generation = useRef(0);
   async function load() {
     const ticket = ++generation.current;
@@ -245,9 +247,16 @@ function Panel({ uid }) {
       }
     }
     send();
+    const resume = () => {
+      if (!document.hidden) send();
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
     let t = setInterval(send, 30000);
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
       clearInterval(t);
     };
   }, [s?.d.status]);
@@ -365,11 +374,13 @@ function Panel({ uid }) {
         (r.pix_required && amount === 0)
       )
         throw Error("Valor inválido");
-      if (a === "accept" && r.ride_type === "immediate")
+      if (a === "accept" && r.ride_type === "immediate") {
+        if (!r.gps_checked_at && !r.pickup_minutes) await sendGPS(await gps());
         await api(
           { op: "refresh", id: r.id },
           (await db.auth.getSession()).data.session.access_token,
         );
+      }
     } else if (["cancel", "reject"].includes(a)) {
       reason = prompt("Motivo para o cliente");
       if (reason === null) return;
@@ -382,7 +393,7 @@ function Panel({ uid }) {
         p_reason: reason,
       }),
     );
-    let launch = "";
+
     if (a === "accept" && r.ride_type === "immediate" && !r.queued) {
       select(6);
       try {
@@ -394,7 +405,6 @@ function Panel({ uid }) {
             p_reason: null,
           }),
         );
-        launch = "origin";
       } catch {
         throw Error(
           "Corrida aceita. Abra Corrida e toque em Ir ao embarque para continuar.",
@@ -403,7 +413,6 @@ function Panel({ uid }) {
     }
     if (a === "on_the_way" || a === "start") {
       select(6);
-      launch = a === "start" ? "destination" : "origin";
     }
     if (a !== "mark_paid") {
       const { data } = await db.auth.getSession();
@@ -411,11 +420,6 @@ function Panel({ uid }) {
         void api({ op: "notify", id: r.id }, data.session.access_token).catch(
           () => {},
         );
-    }
-    if (launch) {
-      try {
-        window.location.assign(waze(r, launch));
-      } catch {}
     }
   }
   const acts = {
@@ -502,21 +506,50 @@ function Panel({ uid }) {
         <h2>{d.display_name}</h2>
         {logout}
       </div>
-      <button
-        disabled={busy || d.status === "busy"}
-        onClick={() => run(toggle)}
-      >
-        {d.status === "busy"
-          ? "Em atendimento"
-          : d.status === "available"
-            ? "Ficar indisponível"
-            : "Ficar disponível"}
-      </button>
-      <small>
-        {d.status === "available"
-          ? alert + " · Mantenha o painel aberto."
-          : "Agendamentos habilitados"}
-      </small>
+      <div className="driverPower">
+        <button
+          type="button"
+          className="power"
+          role="switch"
+          aria-label="Disponibilidade do motorista"
+          aria-checked={d.status !== "offline"}
+          disabled={busy || d.status === "busy"}
+          onPointerDown={(e) => {
+            gesture.current = { x: e.clientX, drag: false };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerUp={(e) => {
+            const delta = e.clientX - gesture.current.x;
+            if (Math.abs(delta) < 18) return;
+            gesture.current.drag = true;
+            if (
+              (delta > 0 && d.status === "offline") ||
+              (delta < 0 && d.status === "available")
+            )
+              run(toggle);
+          }}
+          onClick={(e) => {
+            if (!e.detail || !gesture.current.drag) run(toggle);
+            gesture.current.drag = false;
+          }}
+        >
+          <span>{d.status === "offline" ? "OFF" : "ON"}</span>
+        </button>
+        <div>
+          <b>
+            {d.status === "busy"
+              ? "Em atendimento"
+              : d.status === "available"
+                ? "Você está online"
+                : "Você está offline"}
+          </b>
+          <small>
+            {d.status === "offline"
+              ? "Agendamentos habilitados"
+              : alert || "Atualizando GPS…"}
+          </small>
+        </div>
+      </div>
       <div className="driverTabs">
         {[6, 0, 1].map((i) => (
           <button
@@ -585,15 +618,10 @@ function Panel({ uid }) {
                   {r.origin_address} → {r.destination_address}
                 </p>
                 {!hist(r) && r.status !== "pending" && !r.queued && (
-                  <a
-                    className="btn outline"
-                    href={waze(
-                      r,
-                      r.status === "in_progress" ? "destination" : "origin",
-                    )}
-                  >
-                    Abrir Waze
-                  </a>
+                  <Navigate
+                    r={r}
+                    leg={r.status === "in_progress" ? "destination" : "origin"}
+                  />
                 )}
                 <VerifyPix {...{ r, act, run, busy }} />
                 <p>
@@ -752,7 +780,11 @@ function Panel({ uid }) {
                 let f = obj(e),
                   el = e.currentTarget;
                 run(async () => {
-                  await query(db.from("fixed_fares").insert(f));
+                  await query(
+                    db
+                      .from("fixed_fares")
+                      .insert({ ...f, origin: "Alphaville", active: true }),
+                  );
                   el.reset();
                 });
               }}

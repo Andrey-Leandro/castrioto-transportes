@@ -85,7 +85,11 @@ export default function Offer({ r, busy, run, act, error }) {
         <div className="stops">
           <div>
             <small>
-              Embarque · {r.pickup_minutes} min{r.queued ? " após a atual" : ""}
+              Embarque ·{" "}
+              {r.gps_checked_at || r.pickup_minutes
+                ? r.pickup_minutes + " min"
+                : "distância a confirmar"}
+              {r.queued ? " após a atual" : ""}
             </small>
             {r.origin_address}
           </div>

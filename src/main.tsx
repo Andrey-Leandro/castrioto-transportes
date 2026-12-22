@@ -1,3 +1,4 @@
+import Services from "./Services";
 import Journey from "./Journey";
 import Order from "./Order";
 
@@ -83,7 +84,7 @@ function App() {
         const v = await api({ op: full ? "info" : "available" });
         if (!live) return;
         if (full) {
-          if (v.apiVersion !== "3.0.0") throw Error("versao");
+          if (v.apiVersion !== "3.1.0") throw Error("versao");
           if (
             !v.driver ||
             !Array.isArray(v.fares) ||
@@ -112,11 +113,17 @@ function App() {
           update((prev) => ({
             ...prev,
             online: v.online === true,
+            standby: v.standby === true,
             unknown: v.unknown,
           }));
       } catch (e: any) {
         if (!live) return;
-        update((prev) => ({ ...prev, online: false, unknown: true }));
+        update((prev) => ({
+          ...prev,
+          online: false,
+          standby: false,
+          unknown: true,
+        }));
         if (full) {
           lastFull = 0;
           connect(false);
@@ -151,7 +158,7 @@ function App() {
   const c = info.settings.company,
     wa = "https://wa.me/" + c.whatsapp,
     d = info.driver,
-    online = connected && info.online;
+    online = connected && (info.online || info.standby === true);
   const [term, search] = state(""),
     [all, expand] = state(false);
   const list = info.fares.filter((f) =>
@@ -163,6 +170,10 @@ function App() {
   };
   const home = !["#tarifas", "#sobre", "#servicos"].includes(page);
   const [addr, setAddr] = state({ from: "", to: "" });
+  effect(() => {
+    if (page.startsWith("#acompanhar/") || page === "#inicio")
+      setAddr({ from: "", to: "" });
+  }, [page]);
 
   return (
     <>
@@ -203,6 +214,7 @@ function App() {
             <div hidden={!home}>
               <Order
                 key={JSON.stringify(addr)}
+                visible={home}
                 {...{ addr, info, online, connected, wa, connectionError }}
                 reconnect={() => {
                   report("");
@@ -211,40 +223,12 @@ function App() {
               />
             </div>
             {page === "#servicos" && (
-              <section className="wrap block">
-                <h2>Como você quer viajar?</h2>
-                <div className="cards">
-                  {[Route, Plane, CalendarDays].map((Icon, i) => (
-                    <a
-                      key={i}
-                      className="tile"
-                      href="#pedir"
-                      onClick={() =>
-                        setAddr({
-                          from: "",
-                          to: "",
-                          service: ["Corrida", "Corrida", "Meia diária"][i],
-                        } as any)
-                      }
-                    >
-                      <Icon />
-                      <ArrowUpRight className="corner" />
-                      <h3>
-                        {["Corridas urbanas", "Aeroportos", "Por período"][i]}
-                      </h3>
-                      <span>
-                        {
-                          [
-                            "Alphaville e região",
-                            "Guarulhos, Congonhas e Viracopos",
-                            "Meia diária ou diária completa",
-                          ][i]
-                        }
-                      </span>
-                    </a>
-                  ))}
-                </div>
-              </section>
+              <Services
+                info={info}
+                book={setAddr}
+                connected={connected}
+                retry={() => retry(attempt + 1)}
+              />
             )}
             {page === "#tarifas" && (
               <section className="wrap block" id="tarifas">
@@ -268,7 +252,7 @@ function App() {
                           href="#pedir"
                           onClick={() =>
                             setAddr({
-                              from: "Alphaville, ",
+                              from: "",
                               to: f.destination,
                               fare: f.id,
                               alpha: true,

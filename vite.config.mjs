@@ -12,5 +12,17 @@ export default defineConfig(({ mode }) => {
         "Use apenas a chave publicável ou anon em VITE_SUPABASE_PUBLISHABLE_KEY.",
       );
   }
-  return { build: { sourcemap: false } };
+  return {
+    build: {
+      sourcemap: false,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes("/node_modules/@supabase/")) return "supabase";
+            if (id.includes("/node_modules/leaflet/")) return "leaflet";
+          },
+        },
+      },
+    },
+  };
 });

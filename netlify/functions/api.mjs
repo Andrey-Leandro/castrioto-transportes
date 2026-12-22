@@ -1,4 +1,4 @@
-export const apiVersion = "3.0.0";
+export const apiVersion = "3.1.0";
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { check, price, validate, coords } from "../lib/rules.mjs";
@@ -81,7 +81,9 @@ async function availability(db, d) {
   if (!env.ORS_API_KEY?.trim()) return { online: false, unknown: true };
   try {
     const origin = await pickupOrigin(db, d);
-    return { online: !!origin, unknown: false };
+    return !origin && d.status === "available"
+      ? { online: false, standby: true, unknown: false }
+      : { online: !!origin, unknown: false };
   } catch {
     console.warn("Falha ao consultar GPS ou fila");
     return { online: false, unknown: true };
@@ -89,6 +91,8 @@ async function availability(db, d) {
 }
 async function pickup(db, d, a) {
   const origin = await pickupOrigin(db, d);
+  if (!origin && d.status === "available")
+    return { gps_checked_at: null, pickup_minutes: 0 };
   check(origin, "Motorista indisponível. Selecione agendamento.");
   const { start, checked } = origin;
   const r = await route([start, a]);
@@ -354,18 +358,21 @@ export default async function handler(req, ctx) {
           .eq("ride_type", "immediate")
           .single(),
       );
-      // A distância já foi validada na criação. Não repetir o roteamento para aceitar.
+      // Uma oferta em espera exige validação de distância antes do aceite.
       const origin = await pickupOrigin(db, d);
       check(origin, "Atualize o GPS e tente novamente.");
       check(
         !!ride.queued === (d.status === "busy"),
         "A fila mudou. Solicite novamente.",
       );
-      check(ride.gps_checked_at, "Pedido sem verificação de embarque.");
+      const update = ride.gps_checked_at
+        ? { gps_checked_at: origin.checked }
+        : await pickup(db, d, [ride.origin_lng, ride.origin_lat]);
+      check(update.gps_checked_at, "Aguardando atualização do GPS.");
       await data(
         db
           .from("rides")
-          .update({ gps_checked_at: origin.checked })
+          .update(update)
           .eq("id", ride.id)
           .eq("status", "pending"),
       );
@@ -447,7 +454,7 @@ export default async function handler(req, ctx) {
       }
     }
     if (x.now) {
-      check(r, "Localize os dois endereços no mapa.");
+      check(r, "Confirme os endereços nas sugestões ou use GPS.");
       extra = await pickup(db, d, x.a);
     }
     Object.assign(x, infer(x, fares));
@@ -459,6 +466,11 @@ export default async function handler(req, ctx) {
         pickup: extra.pickup_minutes,
         queue: d.status === "busy",
       });
+    if ("expectedPrice" in x)
+      check(
+        x.expectedPrice === value,
+        "A estimativa mudou. Volte ao trajeto e atualize a tarifa antes de confirmar.",
+      );
     const day = settings.daily_rates;
     const mins =
       x.service === "Diária"
