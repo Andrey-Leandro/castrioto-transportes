@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { pay, serverTime, api, db } from "./common";
 import { point } from "./trip.mjs";
 import MapView from "./Map";
-export default function Offer({ r, busy, run, act, error }) {
+export default function Offer({ r, busy, run, act, error, suggestedPrice }) {
   const left = Math.max(
     0,
     Math.min(
@@ -18,7 +18,7 @@ export default function Offer({ r, busy, run, act, error }) {
     b = point(r, "destination");
   const [path, set] = useState<any>(null);
   const [amount, edit] = useState(
-    String(r.estimated_price ?? "").replace(".", ","),
+    String(r.estimated_price ?? suggestedPrice ?? "").replace(".", ","),
   );
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -62,7 +62,7 @@ export default function Offer({ r, busy, run, act, error }) {
         </div>
         <div className="offerPrice">
           <label>
-            {r.estimated_price == null ? "Defina o valor" : "Valor da corrida"}
+            {suggestedPrice == null ? "Defina o valor" : "Valor da corrida"}
             <span>
               R${" "}
               <input
@@ -98,6 +98,7 @@ export default function Offer({ r, busy, run, act, error }) {
             {r.destination_address}
           </div>
         </div>
+        {!amount.trim() && <small>Preencha o valor em reais para aceitar este pedido antigo ou sem rota calculada.</small>}
         {error && error !== "Atualizado." && <p role="alert">{error}</p>}
         <div className="actions">
           <button

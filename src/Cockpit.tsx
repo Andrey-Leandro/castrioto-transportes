@@ -1,5 +1,7 @@
 import Navigate from "./Navigate";
 import Offer from "./Offer";
+import { price } from "../netlify/lib/rules.mjs";
+import { infer } from "../netlify/lib/catalog.mjs";
 import { VerifyPix } from "./Pix";
 import { needsPix, point } from "./trip.mjs";
 import { chime, unlock, stopChime } from "./alerts";
@@ -251,7 +253,11 @@ export default function Cockpit({
   return (
     <>
       {offer && (
-        <Offer key={offer.id} r={offer} {...{ act, run, busy, error }} />
+        <Offer key={offer.id} r={offer} {...{ act, run, busy, error }}
+          suggestedPrice={offer.estimated_price ?? price({
+            service: offer.service || "Corrida",
+            ...infer({from:offer.origin_address,to:offer.destination_address},s.fares),
+          },s.config,s.fares,Number(offer.distance_km))} />
       )}
       <div hidden={!visible}>
         {!active && (

@@ -14,6 +14,7 @@ import {
   dateSP,
   status,
   expired,
+  serverTime,
   when,
   pay,
 } from "./common";
@@ -171,6 +172,7 @@ function Panel({ uid }) {
     [filter, search] = useState("");
   const gesture = useRef({ x: 0, drag: false });
   const generation = useRef(0);
+  const operating = useRef(false);
   async function load() {
     const ticket = ++generation.current;
     const d = await query(
@@ -195,17 +197,21 @@ function Panel({ uid }) {
     });
   }
   async function run(fn) {
-    if (busy) return;
+    if (operating.current) return;
+    operating.current = true;
     wait(true);
     msg("");
+    let note = "";
     try {
-      await fn();
+      note = await fn();
       await load();
-      msg("Atualizado.");
-      setTimeout(() => msg(""), 2800);
+      msg(note || "Atualizado.");
     } catch (e: any) {
-      msg(e.message);
+      // Uma resposta perdida não prova que a escrita falhou.
+      try { await load(); } catch {}
+      msg(note ? note + " Ainda não conseguimos atualizar a lista. Confira a conexão." : e.message || "Não foi possível confirmar. Confira a lista antes de tentar novamente.");
     } finally {
+      operating.current = false;
       wait(false);
     }
   }
@@ -374,54 +380,85 @@ function Panel({ uid }) {
         Number(amount.toFixed(2)) !== amount ||
         (r.pix_required && amount === 0)
       )
-        throw Error("Valor inválido");
+        throw Error("Informe um valor válido em reais antes de aceitar.");
       if (a === "accept" && r.ride_type === "immediate") {
-        if (!r.gps_checked_at && !r.pickup_minutes) await sendGPS(await gps());
-        await api(
-          { op: "refresh", id: r.id },
-          (await db.auth.getSession()).data.session.access_token,
-        );
+        const { data } = await db.auth.getSession();
+        if (!data.session) throw Error("Sessão expirada. Entre novamente.");
+        const refresh = () => api({ op: "refresh", id: r.id }, data.session.access_token);
+        let fresh = false;
+        if (!r.gps_checked_at || serverTime() - Date.parse(r.gps_checked_at) >= 60000) {
+          await sendGPS(await gps());
+          fresh = true;
+        }
+        try { await refresh(); }
+        catch (error: any) {
+          if (fresh || !/Atualize o GPS|Aguardando atualização do GPS/.test(error.message)) throw error;
+          await sendGPS(await gps());
+          await refresh();
+        }
       }
     } else if (["cancel", "reject"].includes(a)) {
       reason = prompt("Motivo para o cliente");
       if (reason === null) return;
     } else if (a === "mark_paid" && !confirm("Confirmar recebimento?")) return;
-    await query(
-      db.rpc("manage_ride", {
-        p_ride_id: r.id,
-        p_action: a,
-        p_final_price: amount,
-        p_reason: reason,
-      }),
-    );
-
-    if (a === "accept" && r.ride_type === "immediate" && !r.queued) {
-      select(6);
+    let recoveredStatus = "";
+    try {
+      await query(db.rpc("manage_ride", {
+        p_ride_id: r.id, p_action: a,
+        p_final_price: amount, p_reason: reason,
+      }));
+    } catch (error) {
+      if (a !== "accept") throw error;
+      // Read after an uncertain write before offering another attempt.
+      let current;
       try {
-        await query(
-          db.rpc("manage_ride", {
-            p_ride_id: r.id,
-            p_action: "on_the_way",
-            p_final_price: null,
-            p_reason: null,
-          }),
-        );
+        current = await query(db.from("rides").select("id,status,final_price")
+          .eq("id",r.id).maybeSingle());
+      } catch { throw error; }
+      if (!current || Number(current.final_price) !== amount ||
+          !["accepted","on_the_way","arrived","in_progress","completed"].includes(current.status))
+        throw error;
+      recoveredStatus = current.status;
+    }
+
+    // A RPC de aceite confirmou a gravação, ou a leitura posterior a confirmou. Atualize imediatamente o cartão
+    // sem depender da navegação nem de uma nova leitura.
+    let note = "";
+    const apply = (status) => {
+      generation.current++;
+      save((prev) => ({
+        ...prev,
+        d: r.ride_type === "immediate" && a === "accept" ? {...prev.d,status:"busy"} : prev.d,
+        rides: prev.rides.map((item) => item.id === r.id
+          ? {...item,status,final_price:amount ?? item.final_price}
+          : item),
+      }));
+    };
+    if (a === "accept") {
+      apply(recoveredStatus || "accepted");
+      if (r.ride_type === "immediate") select(6);
+      note = recoveredStatus === "accepted" && r.ride_type === "immediate" && !r.queued ? "Corrida aceita. Toque em Ir ao embarque para continuar." : "Corrida aceita.";
+    }
+    if (a === "accept" && r.ride_type === "immediate" && !r.queued && !recoveredStatus) {
+      try {
+        await query(db.rpc("manage_ride", {
+          p_ride_id: r.id, p_action: "on_the_way",
+          p_final_price: null, p_reason: null,
+        }));
+        apply("on_the_way");
       } catch {
-        throw Error(
-          "Corrida aceita. Abra Corrida e toque em Ir ao embarque para continuar.",
-        );
+        note = "Corrida aceita. Toque em Ir ao embarque para continuar.";
       }
     }
-    if (a === "on_the_way" || a === "start") {
-      select(6);
-    }
+    if (a === "on_the_way" || a === "start") select(6);
     if (a !== "mark_paid") {
-      const { data } = await db.auth.getSession();
-      if (data.session)
-        void api({ op: "notify", id: r.id }, data.session.access_token).catch(
-          () => {},
-        );
+      // O alerta é secundário; falha de envio não desfaz o aceite.
+      void db.auth.getSession().then(({data}) => {
+        if (data.session) return api({op:"notify",id:r.id},data.session.access_token);
+      }).catch(() => {});
     }
+    return note;
+
   }
   const acts = {
     pending: ["accept", "reject"],
