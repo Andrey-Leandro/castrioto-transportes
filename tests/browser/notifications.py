@@ -25,7 +25,7 @@ with sync_playwright() as pw:
     return r.fulfill(json=[{'display_name':'Mateus','id':'d','status':'offline'}] if 'drivers?' in url else [])
    if url.endswith('/api'):
     x=r.request.post_data_json;op=x['op'];events.append(op)
-    return r.fulfill(json={'apiVersion':'3.3.0','settings':{'payment_methods':['pix']},'fares':[],'driver':{},'key':'YWJj','ok':True})
+    return r.fulfill(json={'apiVersion':'3.4.0','settings':{'payment_methods':['pix']},'fares':[],'driver':{},'key':'YWJj','ok':True})
    return r.continue_()
   p.route('**/*',route)
   p.goto("http://127.0.0.1:5182/#motorista")
