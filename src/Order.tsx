@@ -748,7 +748,7 @@ export default function Order({
               Agendar por texto
             </button>
           )}
-          <button className="primary" type="submit">
+          <button className="primary" type="submit" onPointerDown={(e) => e.preventDefault()}>
             {busy
               ? "Aguarde…"
               : mode === 2
