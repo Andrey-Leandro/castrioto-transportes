@@ -11,7 +11,12 @@ self.addEventListener("fetch", (e) => {
     );
 });
 self.addEventListener("install", (e) => e.waitUntil(self.skipWaiting()));
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (e) => e.waitUntil((async () => {
+  for (const name of await caches.keys()) {
+    if (name.startsWith("castrioto") && name !== "castrioto-diagnostico") await caches.delete(name);
+  }
+  await self.clients.claim();
+})()));
 self.addEventListener("push", (e) => {
   let v = {};
   try {
@@ -31,7 +36,7 @@ self.addEventListener("push", (e) => {
         v.expires < Date.now()
           ? "Confira os pedidos atualizados."
           : v.text || "Há uma atualização na sua corrida.",
-      icon: "/castrioto-v33-192.png",
+      icon: "/castrioto-v34-192.png",
       tag: v.test
         ? "castrioto-teste"
         : v.offer
