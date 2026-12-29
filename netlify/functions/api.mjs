@@ -1,8 +1,8 @@
 import { enqueue } from "../lib/repeat.mjs";
-export const apiVersion = "3.3.0";
+export const apiVersion = "3.4.0";
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
-import { check, price, validate, coords } from "../lib/rules.mjs";
+import { check, price, validate, coords, validCpf } from "../lib/rules.mjs";
 const hash = (x) => createHash("sha256").update(x).digest("hex");
 const reply = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -240,6 +240,8 @@ export default async function handler(req, ctx) {
             return reply({ status: v.status, path: null });
           return reply({ status: v.status, ...(await route(pair)) });
         }
+        delete v.estimated_price;
+        if (v.status === "pending") delete v.final_price;
         return reply({ ...v, server: Date.now() });
       }
       check(x.op === "order", "Link não encontrado.");
@@ -447,8 +449,7 @@ export default async function handler(req, ctx) {
       } = d;
       return reply({
         apiVersion,
-        settings,
-        fares,
+        settings: { company: settings.company, payment_methods: settings.payment_methods, daily_rates: { half_day_hours: settings.daily_rates?.half_day_hours, full_day_hours: settings.daily_rates?.full_day_hours } },
         driver: {
           display_name,
           bio:
@@ -469,6 +470,7 @@ export default async function handler(req, ctx) {
     if (x.now) await limit(ip + "pickup", 16, 300);
     if (x.op === "order") {
       Object.assign(x, infer(x, fares));
+      x.cpf = typeof x.cpf === "string" ? x.cpf.replace(/\D/g, "") : "";
       validate(x);
       check(
         Array.isArray(settings.payment_methods) &&
@@ -501,16 +503,10 @@ export default async function handler(req, ctx) {
     const value = price(x, settings, fares, r?.km);
     if (x.op === "quote")
       return reply({
-        price: value,
         route: r,
         pickup: extra.pickup_minutes,
         queue: d.status === "busy",
       });
-    if ("expectedPrice" in x)
-      check(
-        x.expectedPrice === value,
-        "A estimativa mudou. Volte ao trajeto e atualize a tarifa antes de confirmar.",
-      );
     const day = settings.daily_rates;
     const mins =
       x.service === "Diária"
@@ -525,6 +521,7 @@ export default async function handler(req, ctx) {
       ticket_hash: hash(x.token),
       customer_name: x.name.trim(),
       customer_phone: x.phone,
+      customer_cpf: x.cpf,
       ride_type: x.now ? "immediate" : "scheduled",
       scheduled_at: x.now ? null : x.date,
       passengers: x.people,
@@ -546,7 +543,7 @@ export default async function handler(req, ctx) {
     if (coords(x.a)) [row.origin_lng, row.origin_lat] = x.a;
     if (coords(x.b)) [row.destination_lng, row.destination_lat] = x.b;
     const saved = await data(
-      db.from("rides").insert(row).select("id,status,estimated_price").single(),
+      db.from("rides").insert(row).select("id,status").single(),
     );
     await Promise.all([
       x.now && key ? enqueue(saved.id, ctx.site?.url) : false,
@@ -569,7 +566,7 @@ export default async function handler(req, ctx) {
         })
         .catch(() => console.warn("Erro de envio de alerta")),
     ]);
-    return reply(saved);
+    return reply({ id: saved.id, status: saved.status });
   } catch (e) {
     return reply(
       {
