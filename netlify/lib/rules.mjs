@@ -20,7 +20,18 @@ export function price(x, settings, fares, km) {
   const total = Math.round(km * rate * 100) / 100;
   return total > 0 && total <= 99999999 ? total : null;
 }
+export function validCpf(value) {
+  const cpf = String(value ?? "").replace(/\D/g, "");
+  if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+  for (const size of [9, 10]) {
+    let sum = 0;
+    for (let i = 0; i < size; i++) sum += Number(cpf[i]) * (size + 1 - i);
+    if ((sum * 10 % 11) % 10 !== Number(cpf[size])) return false;
+  }
+  return true;
+}
 export function validate(x) {
+  check(validCpf(x.cpf), "Informe um CPF válido.");
   check(
     typeof x.name === "string" &&
       x.name.trim().length >= 2 &&
