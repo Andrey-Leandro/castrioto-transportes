@@ -191,10 +191,7 @@ export default function Journey({ r, token, driver, wa, err }) {
             {r.payment_status === "paid" ? " · Pago" : ""}
           </span>
           <strong>
-            {r.final_price == null && r.estimated_price != null
-              ? "Estimativa · "
-              : ""}
-            {cash(r.final_price ?? r.estimated_price)}
+            {r.final_price == null ? "Aguardando valor" : cash(r.final_price)}
           </strong>
         </div>
         {r.rejection_reason && <p>{r.rejection_reason}</p>}
