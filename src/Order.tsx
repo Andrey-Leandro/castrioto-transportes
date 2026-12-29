@@ -1,5 +1,4 @@
-import { infer } from "../netlify/lib/catalog.mjs";
-import { price } from "../netlify/lib/rules.mjs";
+import { validCpf } from "../netlify/lib/rules.mjs";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowRight,
@@ -21,21 +20,24 @@ function Address({ k, x, change, locate, choose }) {
   const first = k === "a",
     field = first ? "from" : "to",
     value = x[field];
+  const numberKey = first ? "fromNumber" : "toNumber";
+  const number = x[numberKey] || "";
   const [focus, on] = useState(false),
     [matches, set] = useState<any[]>([]),
     [hint, msg] = useState("");
   const [index, highlight] = useState(-1);
   const [retry, again] = useState(0);
   const [failed, fail] = useState(false);
-  const query = value.trim();
+  const query = [value.trim(), number.trim()].filter(Boolean).join(", ");
   const near = x.a;
-  const open = focus && !x[k] && query.length >= 3;
+  const open = focus && (!x[k] || (!!number && x[k+"Approx"])) && query.length >= 3;
   const listId = "places-" + k;
   function select(m) {
     change({
       [field]: m.label,
       [k]: m.point,
       [k + "Approx"]: !!(m.street || m.reference),
+      ...(m.number && m.number === number.trim().toLowerCase() ? {[numberKey]: ""} : {}),
     });
     on(false);
   }
@@ -109,7 +111,12 @@ function Address({ k, x, change, locate, choose }) {
     <div
       className={"address " + (first ? "pickup" : "dropoff")}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) on(false);
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          const container = e.currentTarget;
+          setTimeout(() => {
+            if (!container.contains(document.activeElement)) on(false);
+          }, 180);
+        }
       }}
     >
       <div className="addressLine">
@@ -121,7 +128,7 @@ function Address({ k, x, change, locate, choose }) {
             autoComplete="off"
             aria-label={label}
             value={value}
-            maxLength={245}
+            maxLength={210}
             placeholder={first ? "Digite ou use o GPS" : "Rua, número ou lugar"}
             onFocus={() => on(true)}
             onClick={() => on(true)}
@@ -156,6 +163,16 @@ function Address({ k, x, change, locate, choose }) {
           </button>
         )}
       </div>
+      <label className="addressNumber">
+        Número do {first ? "embarque" : "destino"} (se houver)
+        <input aria-label={first ? "Número do embarque" : "Número do destino"}
+          onFocus={() => on(false)}
+          value={number} maxLength={24} placeholder="Ex.: 123 ou S/N"
+          onChange={(e) => {
+            const n = e.target.value;
+            change({ [numberKey]: n, ...(x[k] ? { [k+"Approx"]: true } : {}) });
+          }} />
+      </label>
       {open && (
         <div className="suggest">
           <div role="listbox" id={listId} aria-label={"Sugestões de " + label}>
@@ -232,6 +249,9 @@ export default function Order({
     service: "Corrida",
     now: false,
     name: "",
+    cpf: "",
+    fromNumber: "",
+    toNumber: "",
     phone: "",
     pay: "",
     date: suggestTime(serverTime()),
@@ -254,6 +274,8 @@ export default function Order({
     }
   }, [online, connected]);
   const root = useRef<HTMLDivElement>(null);
+  const fullFrom = [x.from.trim(), x.fromNumber.trim() && "Nº " + x.fromNumber.trim()].filter(Boolean).join(", ");
+  const fullTo = [x.to.trim(), x.toNumber.trim() && "Nº " + x.toNumber.trim()].filter(Boolean).join(", ");
   const [routeAttempt, recalculate] = useState(0);
   const [token] = useState(() =>
     Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) =>
@@ -290,8 +312,8 @@ export default function Order({
       () =>
         api({
           op: "quote",
-          from: x.from,
-          to: x.to,
+          from: fullFrom,
+          to: fullTo,
           a: x.a,
           b: x.b,
           service: x.service,
@@ -308,7 +330,7 @@ export default function Order({
       live = false;
       clearTimeout(timer);
     };
-  }, [x.a, x.b, x.service, x.now, x.from, x.to, routeAttempt]);
+  }, [x.a, x.b, x.service, x.now, fullFrom, fullTo, routeAttempt]);
   function pin(k, p, title) {
     const field = k === "a" ? "from" : "to";
     change({ [k]: p, [field]: title, [k + "Approx"]: false });
@@ -373,23 +395,6 @@ export default function Order({
   const method = info.settings.payment_methods.includes(x.pay)
     ? x.pay
     : info.settings.payment_methods[0];
-  const periods = info.settings.daily_rates;
-  const inferred = infer(x, info.fares);
-  const fixed = info.fares.find(
-    (f) => f.id === x.fare && f.active && x.service === "Corrida",
-  );
-  const preview = connected
-    ? price({ ...x, ...inferred }, info.settings, info.fares, q?.route?.km)
-    : null;
-  const estimate = q ? q.price : preview;
-  const baseRate =
-    x.service === "Meia diária"
-      ? periods.half_day_price
-      : x.service === "Diária"
-        ? periods.full_day_price
-        : fixed?.price;
-  const displayPrice = !x.from.trim() && baseRate != null ? baseRate : estimate;
-
   function next(n) {
     choose("");
     step(n);
@@ -400,7 +405,7 @@ export default function Order({
     e.preventDefault();
     if (busy) return;
     if (!connected)
-      return msg("Reconecte para confirmar os valores antes de continuar.");
+      return msg("Reconecte para confirmar a solicitação antes de continuar.");
     if (!mode && (!x.to.trim() || !x.from.trim())) {
       root.current
         ?.querySelector<HTMLInputElement>(
@@ -449,14 +454,17 @@ export default function Order({
     let phone = x.phone.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
     if (x.name.trim().length < 2 || !/^\d{10,11}$/.test(phone))
       return msg("Confira nome e WhatsApp com DDD.");
+    if (!validCpf(x.cpf)) return msg("Informe um CPF válido.");
     wait(true);
     try {
       const saved = await api({
         ...x,
+        from: fullFrom,
+        to: fullTo,
+        cpf: x.cpf.replace(/\D/g, ""),
         phone,
         pay: method,
         op: "order",
-        expectedPrice: estimate,
         token,
         date: x.now ? null : date?.toISOString(),
       });
@@ -530,12 +538,6 @@ export default function Order({
           <h1>{["Para onde?", "Quando vamos?", "Confirme a viagem"][mode]}</h1>
           {!mode ? (
             <>
-              {fixed && (
-                <p className="rateNote">
-                  {fixed.destination} · {cash(fixed.price)} com saída de
-                  Alphaville. Informe o endereço completo de embarque.
-                </p>
-              )}
               {["a", "b"].map((k) => (
                 <Address
                   key={k}
@@ -608,7 +610,7 @@ export default function Order({
                   trajeto
                 </summary>
                 <p>
-                  {x.from} → {x.to}
+                  {fullFrom} → {fullTo}
                 </p>
                 <button
                   type="button"
@@ -634,6 +636,13 @@ export default function Order({
                   type="tel"
                   onChange={(e) => change({ phone: e.target.value })}
                 />
+              </label>
+              <label>
+                CPF (obrigatório)
+                <input required inputMode="numeric" autoComplete="off" maxLength={14}
+                  value={x.cpf} onChange={(e) => change({cpf: e.target.value.replace(/[^\d.-]/g,"")})}
+                  placeholder="000.000.000-00" />
+                <small>Usado para identificar a solicitação. Somente o administrador autorizado terá acesso ao CPF registrado.</small>
               </label>
               <div className="duo">
                 <label>
@@ -684,7 +693,7 @@ export default function Order({
               <details>
                 <summary>Como usamos seus dados</summary>
                 <small>
-                  Mateus recebe seus dados para organizar a corrida. A busca e o
+                  Mateus recebe seus dados, incluindo CPF, para identificar e organizar a corrida. A busca e o
                   cálculo usam a localização e os endereços no HeiGIT. O preço
                   depende da confirmação dele.
                 </small>
@@ -695,16 +704,7 @@ export default function Order({
             <p>Calculando rota…</p>
           ) : (
             <div className="summary" aria-live="polite">
-              {connected && (
-                <>
-                  {(!hint || displayPrice != null) && <b>{cash(displayPrice)}</b>}
-                  {displayPrice != null
-                    ? !x.from.trim()
-                      ? " · saída de Alphaville"
-                      : " · estimativa"
-                    : ""}
-                </>
-              )}
+              {connected && <b>Valor informado após confirmação</b>}
               {q?.route && (
                 <>
                   {" "}
@@ -714,12 +714,6 @@ export default function Order({
               )}
               {q?.queue && (
                 <small>Você aguardará a viagem anterior terminar.</small>
-              )}
-              {fixed && x.from && !inferred.alpha && !hint && (
-                <small>
-                  A tarifa fixa vale para saídas de Alphaville. Para este
-                  embarque, o preço é calculado pela distância quando a rota está disponível.
-                </small>
               )}
               {hint && <small>{hint}</small>}
               {x.now && !q && !hint && (!x.a || !x.b) && (
@@ -731,13 +725,6 @@ export default function Order({
           )}
           {x.service === "Viagem por km" && (
             <small>Ida e volta mais pedágios.</small>
-          )}
-          {x.service.includes("iária") && (
-            <small>
-              5 h por {cash(periods.half_day_price)} ou 10 h por{" "}
-              {cash(periods.full_day_price)}. Fora de Alphaville, adicional de{" "}
-              {cash(periods.displacement_fee)}.
-            </small>
           )}
           {err && <p role="alert">{err}</p>}
           {hint && x.a && x.b && !loading && (
@@ -761,7 +748,7 @@ export default function Order({
               Agendar por texto
             </button>
           )}
-          <button className="primary" type="submit">
+          <button className="primary" type="submit" onPointerDown={(e) => e.preventDefault()}>
             {busy
               ? "Aguarde…"
               : mode === 2

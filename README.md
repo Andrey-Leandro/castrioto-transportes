@@ -1,14 +1,20 @@
-# Castrioto Transportes 3.3.0
- 
-Candidata à publicação, baseada na 3.2.2. Corrige o aceite, revalida a distância até o embarque, preserva tarifas fixas e usa a tarifa por quilômetro cadastrada para corridas sem tarifa fixa com rota válida. A corrida comum considera o trecho de embarque até o destino. Viagem por km mantém ida e volta. Pedágios e valor final são confirmados pelo motorista. Sem rota ou tarifa válida, permanece sob consulta. A interface apresenta embarque antes do destino. O ícone da versão anterior aprovada usa novos nomes no manifesto para incentivar sua atualização; o Android controla o momento da troca. Não foram feitas alterações em produção. 
+# Castrioto Transportes 3.4.0
 
-## Publicação sobre a versão 3.1 ou 3.2
+Atualização solicitada pelo proprietário: tabela de tarifas apenas no painel autenticado, CPF obrigatório no pedido e consulta privada, acesso de motorista separado, número de embarque e destino, marca maior e ícone aprovado com novos caminhos. O valor final é apresentado ao passageiro apenas pelo link privado após o aceite para preservar a confirmação e o Pix.
 
-Esta atualização usa as tabelas já existentes. Se a instalação 3.1 já recebeu o SQL 011, não execute SQL. Mantenha as variáveis do Netlify e copie todos os arquivos do pacote para o repositório, inclusive netlify/functions/reminder-background.mjs e netlify/lib/repeat.mjs. Não substitua o .env local. Use Node 22.12 ou superior. Execute npm ci, npm test e npm run build. Faça commit e push e aguarde Published. Publicar só dist deixa as funções de fora.
+## Publicação
+
+1. Execute o SQL 012 no projeto Supabase correto. Não repita SQLs anteriores que já foram aplicados. Não apaga pedidos existentes; CPF de pedidos antigos pode ficar vazio.
+2. Publique o repositório completo (não apenas dist), mantendo as variáveis de ambiente. Node 22.12 ou superior.
+3. Rode npm ci, npm test, npm run build.
+4. A área do motorista continua em /#motorista, sem link público. Login e RLS exigem conta do motorista cadastrada. O painel Tarifas permite consultar e editar os valores.
+5. O número digitado é registrado junto ao endereço. Se a geocodificação só encontrar a rua, o ponto fica aproximado; ajuste-o no mapa.
+6. Feche e reabra o PWA. O Android pode manter o ícone antigo até a atualização ou reinstalação pelo navegador. Não limpe dados do app do motorista sem considerar as notificações cadastradas.
+7. Restrinja o CPF ao administrador autorizado; informe sua finalidade e defina retenção adequada, evitando compartilhamento de dados pessoais.
 
 ## Alertas de Mateus
 
-1. Reabra o app em HTTPS no celular do motorista. Entre em Motorista → Corrida. Se já aparecer “Alertas ativos”, o registro foi reconhecido. Ao ligar ON, toque em Permitir quando o celular pedir. Se já estiver online e ainda faltar a permissão, toque em Ativar alertas. O toque vem integrado ao painel. O cadastro é por aparelho, navegador e domínio. Limpar os dados ou revogar a permissão pode exigir nova ativação.
+1. Reabra o app em HTTPS no celular do motorista. Entre em /#motorista → Corrida. Se já aparecer “Alertas ativos”, o registro foi reconhecido. Ao ligar ON, toque em Permitir quando o celular pedir. Se já estiver online e ainda faltar a permissão, toque em Ativar alertas. O toque vem integrado ao painel. O cadastro é por aparelho, navegador e domínio. Limpar os dados ou revogar a permissão pode exigir nova ativação.
 2. Em Som e notificações, toque em “Testar em 10 s” e bloqueie a tela. Espere 20 segundos, reabra e confira “Último teste recebido pelo app”. Compare o horário com o do teste. O horário registra que o navegador aceitou exibir o aviso. Ele não comprova que o som tocou.
 3. Se o horário mudou sem som, confira no Android a categoria da notificação do Castrioto ou Chrome. Escolha Alertar, permita notificações na tela bloqueada e confira o volume de notificações e o modo Não perturbe. Na tela bloqueada vale o som do sistema. O PWA não altera o volume do sistema. Com o painel visível, o toque usa o volume de mídia e pode exigir um toque na tela após reabrir. Use “Testar som e vibração”.
 4. Se não mudou, confira se o Chrome ou o app está autorizado a rodar em segundo plano, a conexão e as permissões do site. Confira no Netlify a função api e as três variáveis VAPID no ambiente de produção, com escopo das funções. O par de chaves deve corresponder e o assunto deve ser mailto: ou HTTPS. Não divulgue chaves. Confira a assinatura em push_links pelo painel do Supabase. Evite cadastrar o passageiro no mesmo navegador do motorista.
@@ -17,7 +23,7 @@ Esta atualização usa as tabelas já existentes. Se a instalação 3.1 já rece
 
 ## Como usar
 
-- Em Serviços, toque no destino, na viagem por km ou no período. O pedido abre no agendamento. Para corrida comum, Agora também aparece quando o motorista está disponível. Confira os endereços, o horário de Brasília e a estimativa. O servidor calcula de novo antes de gravar.
+- Em Serviços, escolha uma modalidade. O pedido abre no agendamento. Para corrida comum, Agora também aparece quando o motorista está disponível. Confira os endereços, o horário de Brasília e o CPF. O servidor calcula de novo antes de gravar.
 - As tarifas fixas exigem saída de Alphaville identificada no texto do embarque. Se o GPS omitir o bairro, confira e complete o endereço. Para outras origens e destinos sem tarifa fixa, o sistema multiplica a distância calculada pelo valor por km cadastrado. Mateus confirma o valor final. Diárias têm adicional de deslocamento fora de Alphaville. A viagem por km considera ida e volta mais pedágios.
 - Com permissão previamente concedida e boa precisão, o GPS preenche o embarque. Também é possível tocar em GPS. Digite pelo menos três caracteres e escolha uma sugestão. Enter seleciona a opção destacada ou a primeira. O mapa é opcional. Agora precisa dos dois pontos confirmados. Reservas podem usar texto e nesse caso o navegador externo pesquisa o endereço. A praça de Aldeia da Serra é uma referência aproximada, confirme o ponto desejado.
 - O botão ON/OFF aceita toque ou deslize. O estado é lido do Supabase. Fechar o painel não envia OFF. Com ON e sem GPS recente, um pedido imediato pode entrar em espera por até 60 segundos. O motorista precisa abrir o painel, atualizar o GPS e estar no raio para aceitar. O modo de fila continua exigindo GPS recente. Agendamentos permanecem disponíveis com OFF.

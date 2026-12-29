@@ -74,7 +74,6 @@ export async function query(q) {
 }
 export const defaultInfo = {
   online: false,
-  fares: [],
   driver: {
     display_name: "Mateus Castrioto",
     vehicle_model: "Fiat Mobi",
@@ -87,14 +86,7 @@ export const defaultInfo = {
       email: "castriototransporte@gmail.com",
     },
     payment_methods: Object.keys(pay),
-    daily_rates: {
-      half_day_hours: 5,
-      half_day_price: 250,
-      full_day_hours: 10,
-      full_day_price: 400,
-      displacement_fee: 30,
-    },
-    pricing: { price_per_km: 2 },
+    daily_rates: { half_day_hours: 5, full_day_hours: 10 },
   },
 };
 export function gps(): Promise<any> {

@@ -48,7 +48,7 @@ const Admin = lazy(() => import("./Admin"));
 function Logo() {
   return (
     <a className="brand" href="#inicio">
-      <img src="/logo.png" alt="" />
+      <img src="/castrioto-v34-192.png" alt="" />
       <div>
         CASTRIOTO<small>TRANSPORTES</small>
       </div>
@@ -84,10 +84,9 @@ function App() {
         const v = await api({ op: full ? "info" : "available" });
         if (!live) return;
         if (full) {
-          if (v.apiVersion !== "3.3.0") throw Error("versao");
+          if (v.apiVersion !== "3.4.0") throw Error("versao");
           if (
             !v.driver ||
-            !Array.isArray(v.fares) ||
             !Array.isArray(v.settings?.payment_methods) ||
             !v.settings.payment_methods.length
           )
@@ -99,7 +98,6 @@ function App() {
               ...defaults,
               ...v.settings,
               company: { ...defaults.company, ...v.settings.company },
-              pricing: { ...defaults.pricing, ...v.settings.pricing },
               daily_rates: {
                 ...defaults.daily_rates,
                 ...v.settings.daily_rates,
@@ -159,16 +157,7 @@ function App() {
     wa = "https://wa.me/" + c.whatsapp,
     d = info.driver,
     online = connected && (info.online || info.standby === true);
-  const [term, search] = state(""),
-    [all, expand] = state(false);
-  const list = info.fares.filter((f) =>
-    f.destination.toLowerCase().includes(term.toLowerCase()),
-  );
-  const go = (e) => {
-    e.preventDefault();
-    location.hash = "pedir";
-  };
-  const home = !["#tarifas", "#sobre", "#servicos"].includes(page);
+  const home = !["#sobre", "#servicos"].includes(page);
   const [addr, setAddr] = state({ from: "", to: "" });
   effect(() => {
     if (page.startsWith("#acompanhar/") || page === "#inicio")
@@ -188,8 +177,8 @@ function App() {
             <>
               <div className="links">
                 <a href="#inicio">Início</a>
-                <a href="#tarifas">Tarifas</a>
-                <a href="#sobre">Motorista</a>
+                
+                <a href="#sobre">Sobre</a>
               </div>
               {page.startsWith("#acompanhar") || !home ? (
                 <a className="btn outline" href="#inicio">
@@ -230,56 +219,6 @@ function App() {
                 retry={() => retry(attempt + 1)}
               />
             )}
-            {page === "#tarifas" && (
-              <section className="wrap block" id="tarifas">
-                <h2>Tarifas de Alphaville</h2>
-                <p>
-                  Para outras origens, consulte Mateus. Viagens por km
-                  consideram ida e volta a{" "}
-                  {cash(info.settings.pricing.price_per_km)}/km, mais pedágios.
-                </p>
-                {connected ? (
-                  <>
-                    <input
-                      placeholder="Pesquisar destino"
-                      aria-label="Pesquisar destino"
-                      onChange={(e) => search(e.target.value)}
-                    />
-                    <div className="fares">
-                      {list.slice(0, all ? Infinity : 6).map((f) => (
-                        <a
-                          key={f.id}
-                          href="#pedir"
-                          onClick={() =>
-                            setAddr({
-                              from: "",
-                              to: f.destination,
-                              fare: f.id,
-                              alpha: true,
-                            } as any)
-                          }
-                        >
-                          {f.destination}
-                          <b>{cash(f.price)} ↗</b>
-                        </a>
-                      ))}
-                    </div>
-                    {!list.length && (
-                      <p>Solicite um orçamento para esse destino.</p>
-                    )}
-                    {list.length > 6 && (
-                      <button className="outline" onClick={() => expand(!all)}>
-                        {all ? "Ver menos" : "Ver todos (" + list.length + ")"}
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <a className="btn" href={wa}>
-                    Consultar tarifas
-                  </a>
-                )}
-              </section>
-            )}
             {page === "#sobre" && (
               <section className="wrap block row profile city" id="sobre">
                 <img src={d.avatar_url || "/512.png"} alt="" />
@@ -307,16 +246,14 @@ function App() {
           <a href={"mailto:" + c.email}>{c.email}</a>
           <a href={wa}>+{c.whatsapp}</a>
           <span>CNPJ {c.cnpj || "62.038.770/0001-80"}</span>
-          <a href="#motorista">
-            <UserRound /> Área do motorista
-          </a>
+
         </footer>
       ) : home && !page.startsWith("#acompanhar") && page !== "#motorista" ? (
         <div className="quick">
-          <a href="#tarifas">Tarifas</a>
+          
           <a href="#servicos">Serviços</a>
           <a href="#sobre">Sobre</a>
-          <a href="#motorista">Motorista</a>
+
         </div>
       ) : null}
     </>

@@ -315,7 +315,7 @@ function Panel({ uid }) {
   const items = rides.filter((r) =>
     tab === 2
       ? hist(r) &&
-        [r.customer_name, r.customer_phone, r.destination_address]
+        [r.customer_name, r.customer_phone, r.customer_cpf, r.destination_address]
           .join(" ")
           .toLowerCase()
           .includes(filter.toLowerCase())
@@ -647,6 +647,7 @@ function Panel({ uid }) {
                 <h3>
                   {r.customer_name} · {r.service}
                 </h3>
+                <p>CPF: {r.customer_cpf || "Não informado (pedido anterior)"}</p>
                 <b>
                   {r.scheduled_at
                     ? when(r.scheduled_at)

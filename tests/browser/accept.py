@@ -36,7 +36,7 @@ with sync_playwright() as pw:
    if u.endswith('/api'):
     x=r.request.post_data_json;op=x['op'];events.append(op)
     if op=='refresh' and case=='stale_retry' and events.count('refresh')==1:return r.fulfill(status=400,json={'error':'Atualize o GPS e tente novamente.'})
-    return r.fulfill(json={'apiVersion':'3.3.0','settings':{'payment_methods':['pix']},'fares':[],'driver':{},'key':'YWJj','ok':True})
+    return r.fulfill(json={'apiVersion':'3.4.0','settings':{'payment_methods':['pix']},'fares':[],'driver':{},'key':'YWJj','ok':True})
    return r.continue_()
   p.route('**/*',rt)
   p.goto('http://127.0.0.1:5182/#motorista')

@@ -14,6 +14,7 @@ const x = {
   alpha: true,
   fare: "lapa",
   name: "Teste",
+  cpf: "52998224725",
   phone: "11900000000",
   from: "Rua A",
   to: "Rua B",
