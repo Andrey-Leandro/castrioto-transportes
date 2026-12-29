@@ -68,6 +68,7 @@ globalThis.fetch = async (url, init) => {
 const order = {
   token: "a".repeat(64),
   name: "Ana",
+  cpf: "52998224725",
   phone: "11999999999",
   people: 1,
   service: "Corrida",
@@ -208,7 +209,7 @@ test("localização por GPS usa latitude e longitude na ordem correta", async (t
   );
 });
 test("a interface recebe a identificação da API 3.2", async () => {
-  assert.equal((await call({ op: "info" })).apiVersion, "3.3.0");
+  assert.equal((await call({ op: "info" })).apiVersion, "3.4.0");
 });
 
 test("falha no GPS não bloqueia info, orçamento nem agendamento", async (t) => {
@@ -533,16 +534,20 @@ test("Guarulhos agendado por texto usa tarifa ativa do banco e detecta alteraç�
     fare: "f",
     expectedPrice: 130,
   };
-  assert.equal((await call(x)).estimated_price, 130);
+  assert.equal((await call(x)).estimated_price, undefined);
+  assert.equal(saved.estimated_price, 130);
   assert.equal(saved.payment_method, "pix");
   amount = 145;
-  assert.match((await call(x)).error, /estimativa mudou/);
-  assert.equal((await call({ ...x, expectedPrice: 145 })).estimated_price, 145);
+  assert.equal((await call(x)).status, "pending");
+  assert.equal(saved.estimated_price, 145);
+  assert.equal((await call({ ...x, expectedPrice: 145 })).status, "pending");
+  assert.equal(saved.estimated_price, 145);
   assert.equal(
     (await call({ ...x, from: "Jandira", expectedPrice: null }))
       .estimated_price,
-    null,
+    undefined,
   );
+  assert.equal(saved.estimated_price, null);
 });
 test("Rua Olga com motorista no embarque não exige segunda rota e não cobra tarifa de Alphaville", async (t) => {
   driver = "available";
@@ -556,7 +561,7 @@ test("Rua Olga com motorista no embarque não exige segunda rota e não cobra ta
   const x = {from:"Rua Olga, Parque dos Camargos", a:[-46.80001,-23.5]};
   const q = await call({...x,op:"quote"});
   assert.equal(q.pickup,0);
-  assert.equal(q.price,8);
+  assert.equal(q.price,undefined);
   assert.equal(routes,1);
   assert.equal((await call({...x,expectedPrice:8})).status,"pending");
   assert.equal(routes,2);
@@ -588,4 +593,23 @@ test("recupera a rota pelos trechos após resposta vazia",async(t)=>{
   assert.equal(q.route.km,2.3);
   assert.equal(q.route.min,3);
   assert.equal(count,2);
+});
+
+test("CPF obrigatório e dados privados não vazam no envio ou orçamento", async () => {
+  driver = "offline";
+  const x = { now: false, date: "2099-01-01T15:00:00Z" };
+  assert.match((await call({...x,cpf:""})).error,/CPF/);
+  assert.match((await call({...x,cpf:"11111111111"})).error,/CPF/);
+  const response = await call({...x,cpf:"529.982.247-25",from:"Alphaville, Nº 123", to:"Lapa, Nº 456"});
+  assert.equal(response.status,"pending");
+  assert.equal(response.estimated_price,undefined);
+  assert.equal(response.customer_cpf,undefined);
+  assert.equal(saved.customer_cpf,"52998224725");
+  assert.equal(saved.origin_address,"Alphaville, Nº 123");
+  assert.equal(saved.destination_address,"Lapa, Nº 456");
+  const info = await call({op:"info"});
+  assert.equal(info.fares,undefined);
+  assert.equal(info.settings.pricing,undefined);
+  assert.equal(info.settings.daily_rates.full_day_price,undefined);
+  assert.equal((await call({op:"quote",now:false})).price,undefined);
 });
